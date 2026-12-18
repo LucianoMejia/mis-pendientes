@@ -314,6 +314,9 @@ function render() {
 }
 setInterval(() => { if (S.me && !S.locked && !document.hidden) render(); }, 60000);
 
+// La pista de ejemplo se esconde en el celular hasta que escribes; los mensajes reales siempre se ven.
+new MutationObserver(() => $('hint').classList.remove('idle')).observe($('hint'), { childList: true, characterData: true, subtree: true });
+
 /* ================= alarma con la app abierta ================= */
 // Con la app abierta: campanita propia, vibración y un aviso grande a la hora exacta.
 let actx = null;

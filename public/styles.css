@@ -447,3 +447,43 @@ details.closed .btn{margin-top:6px}
 .ans .ahead h3{margin:0}
 .ans .tasks{overflow-y:auto;box-shadow:none;border:.5px solid var(--separator);margin-top:6px}
 .ans .ib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+
+/* ================= diseño adaptable ================= */
+main{max-width:1120px}
+@media (max-width:760px){
+  .brand span{display:inline}
+  .sync span{display:none}
+  .quick:not(:focus-within) .hint.idle{display:none}
+  .hero .big{font-size:26px;line-height:1.15;margin-bottom:12px}
+  .stats3 b{font-size:22px}
+  .stats3>div{padding:8px 10px}
+  .stats3 span{font-size:12px}
+  main{padding-left:10px;padding-right:10px;gap:12px}
+  .task{padding:12px 8px 12px 12px}
+  .tt{font-size:15px}
+}
+@media (max-width:380px){
+  .brand span{font-size:14px}
+  .stats3 span{font-size:11px}
+  .qin{font-size:16px}
+}
+@media (min-width:1000px){
+  main{gap:16px;padding-top:20px}
+  #v-hoy{grid-template-columns:340px minmax(0,1fr);align-items:start;column-gap:16px}
+  #v-hoy .hero{grid-column:1;grid-row:1/span 20;position:sticky;top:84px}
+  #v-hoy .tgroup{grid-column:2}
+  #v-hoy .hero .big{font-size:30px}
+  #v-hoy .stats3{grid-template-columns:1fr}
+  #v-hoy .stats3>div{flex-direction:row;align-items:baseline;gap:10px}
+  #v-prox,#v-listas{max-width:820px;width:100%;margin:0 auto}
+  #quick{width:100%}
+  .set{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+  .set .about{grid-column:1/-1}
+}
+@media (min-width:1000px) and (max-height:700px){#v-hoy .hero{position:static}}
+/* Ajustes en dos columnas sin huecos (tipo mosaico) */
+@media (min-width:900px){
+  .view.set{display:block;columns:2;column-gap:16px}
+  .view.set>*{break-inside:avoid;margin-bottom:16px;display:block}
+  .view.set>.card.about,.view.set>.span2{column-span:all}
+}
