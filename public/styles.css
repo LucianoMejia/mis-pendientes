@@ -478,14 +478,14 @@ main{max-width:1120px}
   #v-prox,#v-listas{max-width:820px;width:100%;margin:0 auto}
   #quick{width:100%}
   .set{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
-  .set .about{grid-column:1/-1}
 }
 @media (min-width:1000px) and (max-height:700px){#v-hoy .hero{position:static}}
 /* Ajustes en dos columnas sin huecos (tipo mosaico) */
 @media (min-width:900px){
   .view.set{display:block;columns:2;column-gap:16px}
   .view.set>*{break-inside:avoid;margin-bottom:16px;display:block}
-  .view.set>.card.about,.view.set>.span2{column-span:all}
+  .view.set>*{width:100%}
+  .view.set::after{content:"";display:block;height:1px}
 }
 
 /* ================= íconos de color (categorías y listas) ================= */
