@@ -1,7 +1,7 @@
 'use strict';
 // Service worker: permite instalar la app, abrirla sin conexión y recibir avisos.
 // Desde la notificación se puede marcar la tarea como hecha o posponerla sin abrir la app.
-const VERSION = 'mp-v4';
+const VERSION = 'mp-v5';
 const SHELL = ['./', 'index.html', 'styles.css', 'parse.js', 'icons.js', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/logo.svg'];
 const SHELL_URLS = SHELL.map((p) => new URL(p, self.registration.scope).href);
 
@@ -9,7 +9,7 @@ self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('mp-') && k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
   const req = e.request, url = new URL(req.url);

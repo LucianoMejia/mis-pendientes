@@ -515,3 +515,11 @@ main{max-width:1120px}
 .icgrid .ic:active{transform:scale(.92)}
 @media (hover:hover) and (pointer:fine){.icgrid .ic:hover:not(.on){background:var(--fill-strong)}}
 .qc .ico{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+.pbanner{display:flex;align-items:center;gap:12px;padding:14px 12px 14px 16px;box-shadow:0 0 0 1.5px color-mix(in srgb,#FF7A2E 45%,transparent),var(--shadow)}
+.pbanner p{flex:1;margin:0;font-size:14px;line-height:1.35}
+.pbanner .ib svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+@media(min-width:1000px){#v-hoy .pbanner{grid-column:2}}
+details.tips{margin:4px 0 8px;font-size:13px;color:var(--ink-soft)}
+details.tips summary{cursor:pointer;color:var(--accent-text);font-weight:500;padding:6px 0}
+details.tips p{margin:6px 0}

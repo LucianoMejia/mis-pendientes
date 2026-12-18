@@ -89,6 +89,12 @@
 
 <!-- Hoy -->
 <section class="view" id="v-hoy">
+  <div class="card pbanner" id="pushBanner" hidden>
+    <span class="ibadge" style="--bc:#FF7A2E"><svg viewBox="0 0 24 24" class="ico"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>
+    <p id="pbText">Activa las notificaciones para que te avise a la hora aunque la app esté cerrada.</p>
+    <button class="btn primary small" id="pbBtn" type="button">Activar</button>
+    <button class="ib" id="pbX" type="button" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+  </div>
   <div class="card hero">
     <div class="lbl" id="hoyFecha"></div>
     <div class="big" id="hoyTitulo">Hoy</div>
@@ -134,6 +140,11 @@
   <div class="card">
     <h2>Avisos</h2>
     <div class="opt"><div><b>Notificaciones en este equipo</b><span class="note" id="pushNote">Para que te avise a la hora.</span></div><button class="btn" id="pushBtn" type="button">Activar</button></div>
+    <details class="tips"><summary>¿No te salen como las de otras apps?</summary>
+      <p><b>Android:</b> mantén presionada una notificación de Mis pendientes → <i>Configuración</i> (o Ajustes del celular → Apps → Mis pendientes o Chrome → Notificaciones) y activa <b>Mostrar en pantalla / Emergente</b>, <b>Sonido</b> y <b>Pantalla de bloqueo</b>. Desactiva el ahorro de batería para la app.</p>
+      <p><b>iPhone:</b> agrégala a la pantalla de inicio, ábrela desde ahí y activa las notificaciones; luego en Ajustes → Notificaciones → Mis pendientes elige <b>Banners persistentes</b>.</p>
+      <p>Con <b>Probar</b> llega una notificación en unos segundos aunque cierres la app.</p>
+    </details>
     <div class="opt"><div><b>Insistir si no la haces</b><span class="note">Vuelve a avisar hasta que la marques como hecha.</span></div>
       <select class="input sel" id="insist" aria-label="Insistir"><option value="0">No insistir</option><option value="5">Cada 5 min</option><option value="10">Cada 10 min</option><option value="15">Cada 15 min</option><option value="30">Cada 30 min</option><option value="60">Cada hora</option></select></div>
     <div class="opt"><div><b>Resumen de la mañana</b><span class="note">Lo que tienes para hoy y lo atrasado.</span></div>

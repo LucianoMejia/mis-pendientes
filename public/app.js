@@ -57,8 +57,8 @@ const BASE = new URL('.', (document.querySelector('script[src*="app.js"]') || {}
 const CFG = { api: '' };
 const remote = () => !!CFG.api;
 const TOK = {
-  read() { try { const v = JSON.parse(localStorage.getItem('mc_tokens') || '{}'); return { a: v.a || '', o: Array.isArray(v.o) ? v.o : [] }; } catch { return { a: '', o: [] }; } },
-  write(v) { try { localStorage.setItem('mc_tokens', JSON.stringify(v)); } catch {} },
+  read() { try { const v = JSON.parse(localStorage.getItem('mp_tokens') || '{}'); return { a: v.a || '', o: Array.isArray(v.o) ? v.o : [] }; } catch { return { a: '', o: [] }; } },
+  write(v) { try { localStorage.setItem('mp_tokens', JSON.stringify(v)); } catch {} },
   active() { return this.read().a; },
 };
 async function loadConfig() {
@@ -352,9 +352,13 @@ function showAlarm(t) {
   alarmTask = t;
   $('alT').textContent = t.titulo;
   $('alP').textContent = (t.prioridad === 2 ? 'Urgente · ' : '') + 'Es hora' + (t.hora ? ' · ' + hora12(t.hora) : '') + (t.subtareas?.length ? ' · ' + t.subtareas.length + ' pasos' : '');
-  $('alarm').classList.add('show'); chime(3);
+  $('alarm').classList.add('show');
+  if (!document.hidden) chime(3);
   clearInterval(alarmRepeat); alarmRepeat = setInterval(() => { if (alarmTask && !document.hidden) chime(1); }, 20000);
-  if (document.hidden && 'Notification' in window && Notification.permission === 'granted') try { new Notification(t.titulo, { body: 'Es hora', tag: 't_' + t.id, icon: BASE + 'icons/icon-192.png' }); } catch {}
+  // En segundo plano: notificación del sistema (en Android solo se puede desde el service worker).
+  if (document.hidden && 'Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker) {
+    navigator.serviceWorker.ready.then((r) => r.showNotification(t.titulo, { body: 'Es hora' + (t.hora ? ' · ' + hora12(t.hora) : ''), tag: 't_' + t.id, renotify: true, requireInteraction: true, vibrate: [200, 100, 200, 100, 300], icon: BASE + 'icons/icon-192.png', badge: BASE + 'icons/badge-96.png', data: { id: t.id } })).catch(() => {});
+  }
 }
 function closeAlarm() { $('alarm').classList.remove('show'); alarmTask = null; clearInterval(alarmRepeat); }
 $('alDone').onclick = async () => { const t = alarmTask; closeAlarm(); if (t) toggleDone(S.tasks.find((x) => x.id === t.id) || t); };
@@ -880,13 +884,18 @@ const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 function b64ToU8(b64) { const p = '='.repeat((4 - (b64.length % 4)) % 4); const raw = atob((b64 + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(raw, (c) => c.charCodeAt(0)); }
 async function currentSub() { const reg = await navigator.serviceWorker.ready; return reg.pushManager.getSubscription(); }
+function pushBanner(show, text) {
+  const b = $('pushBanner'); if (!b) return;
+  b.hidden = !show; if (text) $('pbText').textContent = text;
+}
 async function refreshPushUi() {
   const btn = $('pushBtn'), note = $('pushNote');
   if (!window.isSecureContext) { btn.disabled = true; note.textContent = 'Requiere que la app se abra por https.'; return; }
-  if (!pushSupported()) { btn.disabled = true; note.textContent = isIOS && !standalone() ? 'En iPhone: primero agrégala a la pantalla de inicio (Compartir → Agregar a inicio) y ábrela desde ahí.' : 'Este navegador no admite notificaciones.'; return; }
+  if (!pushSupported()) { pushBanner(isIOS && !standalone(), 'En iPhone, para recibir avisos con la app cerrada: toca Compartir → «Agregar a inicio» y ábrela desde ahí.'); btn.disabled = true; note.textContent = isIOS && !standalone() ? 'En iPhone: primero agrégala a la pantalla de inicio (Compartir → Agregar a inicio) y ábrela desde ahí.' : 'Este navegador no admite notificaciones.'; return; }
   const sub = await currentSub().catch(() => null);
   pushOn = !!sub;
-  if (Notification.permission === 'denied') { btn.disabled = true; note.textContent = 'Bloqueadas en este navegador. Actívalas en los permisos del sitio.'; return; }
+  pushBanner(!sub && Notification.permission !== 'denied', 'Activa las notificaciones para que te avise a la hora aunque la app esté cerrada.');
+  if (Notification.permission === 'denied') { pushBanner(true, 'Las notificaciones están bloqueadas: toca el candado junto a la dirección → Permisos → Notificaciones → Permitir.'); btn.disabled = true; note.textContent = 'Bloqueadas en este navegador. Actívalas en los permisos del sitio.'; return; }
   btn.disabled = false; btn.textContent = sub ? 'Probar' : 'Activar';
   note.textContent = sub ? 'Activadas en este equipo.' : 'Para que te avise a la hora, aunque la app esté cerrada.';
 }
@@ -903,6 +912,9 @@ $('pushBtn').onclick = async () => {
   } catch (e) { toast(e.message || 'No se pudieron activar las notificaciones.'); }
   refreshPushUi();
 };
+
+$('pbBtn').onclick = () => $('pushBtn').click();
+$('pbX').onclick = () => { $('pushBanner').hidden = true; };
 
 /* ================= instalar la app ================= */
 let installEvt = null;
