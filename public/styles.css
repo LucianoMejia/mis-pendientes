@@ -523,3 +523,9 @@ main{max-width:1120px}
 details.tips{margin:4px 0 8px;font-size:13px;color:var(--ink-soft)}
 details.tips summary{cursor:pointer;color:var(--accent-text);font-weight:500;padding:6px 0}
 details.tips p{margin:6px 0}
+/* Redes del autor: mismas medidas y alineadas */
+.redes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.redes .red{min-width:0;width:100%;box-sizing:border-box;min-height:56px}
+.redes .red .tx{min-width:0}
+.redes .red .tx span{max-width:none}
+@media (max-width:520px){.redes{grid-template-columns:1fr}}
