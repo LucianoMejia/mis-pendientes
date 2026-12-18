@@ -434,3 +434,16 @@ details.closed .btn{margin-top:6px}
 #snoozePop .item{padding:11px 10px}
 .opt:has(.inrow2){flex-wrap:wrap}
 .opt:has(.inrow2)>div:first-child{flex:1 1 180px}
+
+.modal.alarm{text-align:center;padding-top:30px}
+.alarm .bell{width:64px;height:64px;margin:0 auto 12px;border-radius:50%;display:grid;place-items:center;background:var(--accent-fill);color:var(--accent-text);animation:ring 1.2s var(--ease-in-out) infinite}
+.alarm .bell svg{width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.alarm h3{font:700 22px/1.25 var(--font-display);margin:0 0 4px;overflow-wrap:anywhere}
+.acts.col{display:grid;gap:8px;margin-top:16px}
+.acts.col .btn{height:46px;width:100%}
+@keyframes ring{0%,60%,100%{transform:rotate(0)}10%{transform:rotate(14deg)}20%{transform:rotate(-12deg)}30%{transform:rotate(9deg)}40%{transform:rotate(-6deg)}}
+.modal.ans{max-height:min(80vh,640px);display:flex;flex-direction:column}
+.ans .ahead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ans .ahead h3{margin:0}
+.ans .tasks{overflow-y:auto;box-shadow:none;border:.5px solid var(--separator);margin-top:6px}
+.ans .ib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}

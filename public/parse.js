@@ -28,19 +28,48 @@
       s = s.slice(0, m.index) + ' '.repeat(m[0].length) + s.slice(m.index + m[0].length);
       return true;
     };
-    const out = { fecha: '', hora: '', repetir: '', prioridad: 0, lista: '' };
+    const out = { fecha: '', hora: '', repetir: '', prioridad: 0, lista: '', notas: '', subtareas: [], insistir: -1 };
     let date = null, hour = null, minute = 0, ampm = '';
 
     // Frases para empezar que no son parte de la tarea.
     take(/^\s*(?:por favor\s+)?(?:recuerdame|recordarme|recuerdeme|recordar|acuerdame|avisame|avisarme|no (?:me )?(?:dejes )?olvidar|tengo que|debo|hay que)\s+(?:de\s+|que\s+)?/, () => {});
 
-    // Prioridad.
-    take(/\b(?:es\s+)?(urgente|muy importante|importante)\b/, (m) => { out.prioridad = m[1] === 'importante' ? 1 : 2; });
+    // Notas y pasos: lo que viene después de «nota…» o «pasos…» (hasta la otra palabra clave).
+    const tail = (re) => {
+      const m = re.exec(s); if (!m) return '';
+      const start = m.index, from = m.index + m[0].length;
+      const rest = s.slice(from);
+      const stop = rest.search(/[,.;]?\s*\b(?:(?:con (?:la |las |los )?)?(?:notas?|apunta|pasos?|subtareas?)|(?:es |con )?(?:prioridad|urgente|muy importante|importante|insiste|no insistas|sin insistir|en la lista|lista))\b/);
+      const end = stop >= 0 ? from + stop : s.length;
+      const txt = orig.slice(from, end).replace(/^[\s:,]+|[\s,.;]+$/g, '');
+      cut.push([start, end]); s = s.slice(0, start) + ' '.repeat(end - start) + s.slice(end);
+      return txt;
+    };
+    const nota = tail(/[,.;]?\s*\b(?:con (?:la )?|y (?:la )?|agrega (?:la )?)?(?:notas?|apunta|anota que|descripcion)\b\s*(?:que diga |que dice |dice )?[:,]?\s*/);
+    const pasos = tail(/[,.;]?\s*\b(?:con (?:los )?|y (?:los )?)?(?:pasos?|subtareas?)\b\s*(?:son |que son )?[:,]?\s*/);
+    if (nota) out.notas = nota.charAt(0).toUpperCase() + nota.slice(1);
+    if (pasos) out.subtareas = pasos.split(/\s*(?:,|;|\by luego\b|\bluego\b|\bdespues\b|\bdespués\b|\by despues\b|\by después\b|\by por ultimo\b|\by por último\b|\bpor ultimo\b|\bpor último\b|\by\b)\s*/i)
+      .map((x) => x.replace(/^(?:primero|1|2|3|uno|dos|tres)\s+/i, '').trim()).filter((x) => x.length > 1)
+      .map((x) => x.charAt(0).toUpperCase() + x.slice(1)).slice(0, 20);
 
-    // Lista: «en la lista casa», «lista trabajo».
+    // Insistir.
+    take(/\b(?:no insistas|sin insistir|no me insistas|avisame una sola vez|una sola vez)\b/, () => { out.insistir = 0; });
+    take(/\b(?:e )?insist(?:e|ir|eme|irme)? cada (\d{1,2}|cinco|diez|quince|treinta|media hora|hora|una hora)\s*(?:minutos?|mins?)?\b/, (m) => {
+      const v = { cinco: 5, diez: 10, quince: 15, treinta: 30, 'media hora': 30, hora: 60, 'una hora': 60 }[m[1]] ?? Number(m[1]);
+      if (![5, 10, 15, 30, 60].includes(v)) return false; out.insistir = v;
+    });
+
+    // Prioridad.
+    take(/\b(?:es\s+|con\s+)?(?:prioridad\s+)?(urgente|muy importante|importante|prioridad alta|alta prioridad|prioridad media|prioridad baja|baja prioridad|sin prisa)\b/, (m) => {
+      const v = m[1]; out.prioridad = /urgente|muy|alta/.test(v) ? 2 : /importante|media/.test(v) ? 1 : 0;
+    });
+    take(/\bes (?:algo )?prioritari[oa]\b/, () => { out.prioridad = 2; });
+
+    // Lista: «en la lista casa», «lista trabajo», «para el trabajo», «para el mercado».
     for (const l of listas) {
       const n = plain(l.nombre).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      if (take(new RegExp('\\b(?:en (?:la )?|a (?:la )?|para (?:la )?)?lista (?:de )?' + n + '\\b'), () => { out.lista = l.id; })) break;
+      if (take(new RegExp('\\b(?:(?:en|a|para|de) (?:la |mi )?)?lista (?:de |del )?(?:la |el )?' + n + '\\b'), () => { out.lista = l.id; })) break;
+      if (take(new RegExp('\\b(?:en|para) (?:el |la |mi )' + n + '\\b(?!\\s+(?:de|del)\\b)'), () => { out.lista = l.id; })) break;
     }
 
     // Repeticiones.
@@ -81,6 +110,8 @@
 
     // Días con nombre.
     take(/\bpasado manana\b/, () => { date = addDays(now, 2); });
+    take(/\b(?:antier|anteayer)\b/, () => { date = addDays(now, -2); });
+    take(/\bayer\b/, () => { date = addDays(now, -1); });
     take(/\b(?:hoy|esta noche|esta tarde|esta manana)\b/, (m) => {
       date = new Date(now);
       if (m[0] === 'esta noche' && hour == null) { hour = 20; ampm = '24'; }

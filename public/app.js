@@ -314,6 +314,51 @@ function render() {
 }
 setInterval(() => { if (S.me && !S.locked && !document.hidden) render(); }, 60000);
 
+/* ================= alarma con la app abierta ================= */
+// Con la app abierta: campanita propia, vibración y un aviso grande a la hora exacta.
+let actx = null;
+function unlockAudio() { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch {} }
+addEventListener('pointerdown', unlockAudio, { passive: true }); addEventListener('keydown', unlockAudio);
+function chime(times = 3) {
+  try {
+    unlockAudio(); if (!actx) return;
+    const notes = [880, 1174.66, 1567.98];
+    for (let r = 0; r < times; r++) notes.forEach((f, i) => {
+      const t = actx.currentTime + r * 1.1 + i * 0.16, o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+      o.connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.95);
+    });
+  } catch {}
+  try { navigator.vibrate?.([250, 120, 250, 120, 400]); } catch {}
+}
+const rung = (() => { try { return JSON.parse(sessionStorage.getItem('mp_rung') || '{}'); } catch { return {}; } })();
+let alarmTask = null, alarmRepeat = null;
+function nextAlarmTs(t) { if (t.hecha || !t.fecha || !t.hora) return 0; return t.pospuesta > 0 ? t.pospuesta : dueTs(t); }
+function checkAlarms() {
+  if (!S.me || S.locked || alarmTask) return;
+  const now = Date.now();
+  for (const t of S.tasks) {
+    const at = nextAlarmTs(t); if (!at || at > now || now - at > 10 * 60000) continue;
+    const key = t.id + '@' + at; if (rung[key]) continue;
+    rung[key] = 1; try { sessionStorage.setItem('mp_rung', JSON.stringify(rung)); } catch {}
+    showAlarm(t); break;
+  }
+}
+function showAlarm(t) {
+  alarmTask = t;
+  $('alT').textContent = t.titulo;
+  $('alP').textContent = (t.prioridad === 2 ? 'Urgente · ' : '') + 'Es hora' + (t.hora ? ' · ' + hora12(t.hora) : '') + (t.subtareas?.length ? ' · ' + t.subtareas.length + ' pasos' : '');
+  $('alarm').classList.add('show'); chime(3);
+  clearInterval(alarmRepeat); alarmRepeat = setInterval(() => { if (alarmTask && !document.hidden) chime(1); }, 20000);
+  if (document.hidden && 'Notification' in window && Notification.permission === 'granted') try { new Notification(t.titulo, { body: 'Es hora', tag: 't_' + t.id, icon: BASE + 'icons/icon-192.png' }); } catch {}
+}
+function closeAlarm() { $('alarm').classList.remove('show'); alarmTask = null; clearInterval(alarmRepeat); }
+$('alDone').onclick = async () => { const t = alarmTask; closeAlarm(); if (t) toggleDone(S.tasks.find((x) => x.id === t.id) || t); };
+$('alSnooze').onclick = async () => { const t = alarmTask; closeAlarm(); if (!t) return; try { upsert(await api('POST', '/tareas/' + t.id + '/posponer', { minutos: 10 })); render(); toast('Te recuerdo en 10 minutos'); } catch (e) { toast(e.message); } };
+$('alOpen').onclick = () => { const t = alarmTask; closeAlarm(); if (t) openTask(S.tasks.find((x) => x.id === t.id) || t); };
+$('alTest').onclick = () => { unlockAudio(); chime(1); toast('Así suena con la app abierta'); };
+setInterval(checkAlarms, 10000);
+
 /* ================= hechas y deshacer ================= */
 async function toggleDone(t, li) {
   const was = t.hecha;
@@ -363,20 +408,23 @@ addEventListener('scroll', closeSnooze, { passive: true });
 function renderQuickChips() {
   const box = $('qChips'); box.textContent = '';
   const txt = $('qText').value.trim(); if (!txt) { box.hidden = true; return; }
-  const p = MPParse.parse(txt, new Date(), S.aj.listas);
+  const p = MPParse.parse(cleanSpeech(txt), new Date(), S.aj.listas);
   const chip = (html, s) => { const c = el('span', 'qc'); c.innerHTML = html; c.append(s); box.append(c); };
   if (p.fecha) chip(ICON.clock, dayLabel(p.fecha) + (p.hora ? ' · ' + hora12(p.hora) : ''));
   if (p.repetir) chip(ICON.rep, REP[p.repetir]);
   if (p.prioridad) chip(ICON.flag, p.prioridad === 2 ? 'Urgente' : 'Importante');
-  if (p.lista) chip('', listOf(p.lista).nombre);
+  if (p.lista) { const c = el('span', 'qc ldot'); c.style.setProperty('--lc', listOf(p.lista).color); c.append(listOf(p.lista).nombre); box.append(c); }
+  if (p.subtareas.length) chip(ICON.steps, p.subtareas.length + (p.subtareas.length === 1 ? ' paso' : ' pasos'));
+  if (p.notas) chip('<svg viewBox="0 0 24 24"><path d="M4 4h16v12l-4 4H4z"/><path d="M8 9h8M8 13h5"/></svg>', 'Nota');
+  if (p.insistir === 0) chip(ICON.snooze, 'Sin insistir'); else if (p.insistir > 0) chip(ICON.snooze, 'Insiste cada ' + p.insistir + ' min');
   box.hidden = !box.childNodes.length;
 }
 $('qText').addEventListener('input', renderQuickChips);
 function defaultList() { return S.tab === 'listas' && S.lista !== 'todas' ? S.lista : ''; }
 async function addFromText(text, origen) {
-  const p = MPParse.parse(text, new Date(), S.aj.listas);
+  const p = MPParse.parse(cleanSpeech(text), new Date(), S.aj.listas);
   if (!p.titulo) { $('hint').textContent = 'No entendí qué hay que hacer. Intenta: «mañana a las 8 pagar el arriendo».'; return null; }
-  const body = { titulo: p.titulo.slice(0, 200), fecha: p.fecha, hora: p.hora, repetir: p.repetir, prioridad: p.prioridad, lista: p.lista || defaultList() };
+  const body = { titulo: p.titulo.slice(0, 200), fecha: p.fecha, hora: p.hora, repetir: p.repetir, prioridad: p.prioridad, lista: p.lista || defaultList(), notas: (p.notas || '').slice(0, 2000), insistir: p.insistir ?? -1, subtareas: (p.subtareas || []).map((x) => ({ id: '', texto: x.slice(0, 200), hecha: false })) };
   if (!body.fecha && S.tab === 'hoy' && origen !== 'voz') { /* sin fecha: queda en «Sin fecha» */ }
   const t = await api('POST', '/tareas', body);
   upsert(t); render();
@@ -389,6 +437,7 @@ $('quick').addEventListener('submit', async (e) => {
   e.preventDefault();
   const v = $('qText').value.trim();
   if (!v) { openTask(null); return; }
+  if (isQuery(v)) { const a = answerQuery(v); showAnswer(a); $('qText').value = ''; renderQuickChips(); return; }
   $('qAdd').disabled = true;
   try { if (await addFromText(v)) { $('qText').value = ''; renderQuickChips(); } } catch (er) { toast(er.message); }
   $('qAdd').disabled = false; $('qText').focus();
@@ -418,7 +467,7 @@ function quickDates() {
   }
 }
 function openTask(t) {
-  editing = t; closeSnooze();
+  editing = t; closeSnooze(); $('ansDlg').classList.remove('show');
   $('tkT').textContent = t ? 'Editar tarea' : 'Nueva tarea';
   $('tkTitulo').value = t?.titulo || $('qText').value.trim();
   $('tkFecha').value = t?.fecha || ''; $('tkHora').value = t?.hora || '';
@@ -458,7 +507,7 @@ $('tkDel').onclick = async () => {
     toast('Borrada: ' + t.titulo, async () => { const r = await api('POST', '/tareas/' + t.id + '/restaurar').catch(() => null); if (r) { upsert(r); render(); } });
   } catch (er) { toast(er.message); }
 };
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if ($('taskDlg').classList.contains('show')) closeTask(); closeSnooze(); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if ($('taskDlg').classList.contains('show')) closeTask(); else if ($('ansDlg').classList.contains('show')) $('ansX').click(); closeSnooze(); } });
 $('clearDone').onclick = async () => {
   const n = S.tasks.filter((t) => t.hecha).length;
   if (!(await dialog({ title: 'Borrar las hechas', text: 'Se borrarán ' + n + ' tarea' + (n === 1 ? '' : 's') + ' hecha' + (n === 1 ? '' : 's') + '.', ok: 'Borrar', danger: true }))) return;
@@ -528,26 +577,70 @@ $('addList').onclick = () => dialog({ title: 'Nueva lista', fields: [{ id: 'n', 
   submit: async (v) => { if (!v.n.trim()) return 'Escribe un nombre.'; await saveLists([...S.aj.listas, { id: '', nombre: v.n.trim(), color: COLORS[S.aj.listas.length % COLORS.length] }]); } });
 
 /* ================= voz: qué tengo hoy ================= */
-function summaryText() {
-  const t0 = today(), pend = S.tasks.filter((t) => !t.hecha);
-  const hoy = pend.filter((t) => t.fecha === t0).sort(byDue), atr = pend.filter((t) => t.fecha && t.fecha < t0);
-  if (!hoy.length && !atr.length) return 'No tienes nada pendiente para hoy.';
-  let s = hoy.length ? 'Hoy tienes ' + hoy.length + (hoy.length === 1 ? ' cosa: ' : ' cosas: ') + hoy.slice(0, 5).map((t) => (t.hora ? 'a las ' + hora12(t.hora) + ', ' : '') + t.titulo).join('; ') + '.' : 'Para hoy no tienes nada.';
-  if (atr.length) s += ' Y ' + atr.length + (atr.length === 1 ? ' atrasada' : ' atrasadas') + '.';
-  return s;
+// ¿Pregunta por sus tareas? «qué tengo mañana», «tareas del viernes», «qué hay esta semana», «qué tengo atrasado».
+function isQuery(text) {
+  const p = MPParse.plain(text).replace(/[¿?¡!.,]/g, ' ').trim();
+  return /^(?:y\s+)?(?:que|cuales|cuantas|cuantos|dime|muestrame|leeme|lee|ver|mis)\b/.test(p) && /\b(tengo|hay|toca|tareas?|pendientes?|cosas|recordatorios?|agenda|atrasad[oa]s?|programado)\b/.test(p)
+    || /^(?:tareas|pendientes|agenda)\s+(?:de|del|para)\b/.test(p) || /^resumen\b/.test(p);
 }
-function speak(text) {
-  toast(text);
-  if (!('speechSynthesis' in window)) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text.replace(/a\. m\./g, 'de la mañana').replace(/p\. m\./g, 'de la tarde')); u.lang = 'es-CO';
-  const v = speechSynthesis.getVoices().find((x) => /^es/i.test(x.lang)); if (v) u.voice = v;
-  speechSynthesis.speak(u);
+const sayTask = (t, withDay) => (withDay && t.fecha ? dayLabel(t.fecha).toLowerCase() + ', ' : '') + (t.hora ? 'a las ' + hora12(t.hora) + ', ' : '') + t.titulo;
+function listText(items, withDay) {
+  const max = 8, parts = items.slice(0, max).map((t) => sayTask(t, withDay));
+  return parts.join('; ') + (items.length > max ? '; y ' + (items.length - max) + ' más' : '') + '.';
 }
-$('sayBtn').onclick = () => speak(summaryText());
+// Devuelve { titulo, texto, items } para la pregunta (o para hoy si no dice día).
+function answerQuery(text) {
+  const p = MPParse.plain(text), t0 = today(), pend = S.tasks.filter((t) => !t.hecha);
+  if (/atrasad|vencid|pendiente de antes|se me paso/.test(p)) {
+    const items = pend.filter((t) => t.fecha && t.fecha < t0).sort(byDue);
+    return { titulo: 'Atrasadas', items, withDay: true, texto: items.length ? 'Tienes ' + items.length + (items.length === 1 ? ' atrasada: ' : ' atrasadas: ') + listText(items, true) : 'No tienes nada atrasado. ¡Bien!' };
+  }
+  if (/esta semana|los proximos dias|proximos 7|de la semana/.test(p)) {
+    const end = ymd(addDays(new Date(), 6)), items = pend.filter((t) => t.fecha && t.fecha >= t0 && t.fecha <= end).sort(byDue);
+    return { titulo: 'Próximos 7 días', items, withDay: true, texto: items.length ? 'Esta semana tienes ' + items.length + ': ' + listText(items, true) : 'No tienes nada programado esta semana.' };
+  }
+  if (/sin fecha|algun dia|cuando pueda/.test(p)) {
+    const items = pend.filter((t) => !t.fecha);
+    return { titulo: 'Sin fecha', items, texto: items.length ? 'Sin fecha tienes ' + items.length + ': ' + listText(items) : 'No tienes tareas sin fecha.' };
+  }
+  const lst = S.aj.listas.find((l) => new RegExp('\\b' + MPParse.plain(l.nombre) + '\\b').test(p) && /lista|de |del |en |para /.test(p));
+  const parsed = MPParse.parse(text, new Date(), S.aj.listas);
+  if (lst && !parsed.fecha) {
+    const items = pend.filter((t) => t.lista === lst.id).sort(byDue);
+    return { titulo: 'Lista ' + lst.nombre, items, withDay: true, texto: items.length ? 'En ' + lst.nombre + ' tienes ' + items.length + ': ' + listText(items, true) : 'La lista ' + lst.nombre + ' está vacía.' };
+  }
+  const day = parsed.fecha || t0;
+  const own = pend.filter((t) => t.fecha === day).sort(byDue);
+  const late = day === t0 ? pend.filter((t) => t.fecha && t.fecha < t0).sort(byDue) : [];
+  const lbl = day === t0 ? 'hoy' : day === ymd(addDays(new Date(), 1)) ? 'mañana' : day === ymd(addDays(new Date(), -1)) ? 'ayer' : 'el ' + DOW[parseYmd(day).getDay()] + ' ' + parseYmd(day).getDate() + ' de ' + MES[parseYmd(day).getMonth()];
+  const titulo = lbl.charAt(0).toUpperCase() + lbl.slice(1);
+  if (!own.length && !late.length) return { titulo, items: [], texto: 'Para ' + lbl + ' no tienes nada pendiente.' };
+  let texto = own.length ? 'Para ' + lbl + ' tienes ' + own.length + (own.length === 1 ? ' cosa: ' : ' cosas: ') + listText(own) : 'Para hoy no tienes nada nuevo.';
+  if (late.length) texto += ' Y ' + late.length + (late.length === 1 ? ' atrasada.' : ' atrasadas.');
+  return { titulo, items: own.concat(late), texto, withDay: !!late.length };
+}
+function summaryText() { return answerQuery('qué tengo hoy').texto; }
+function showAnswer(ans) {
+  $('ansT').textContent = ans.titulo; $('ansP').textContent = ans.texto;
+  const ul = $('ansList'); fillList(ul, ans.items.slice(0, 50));
+  $('ansDlg').classList.add('show');
+}
+$('ansX').onclick = () => { $('ansDlg').classList.remove('show'); try { speechSynthesis.cancel(); } catch {} };
+$('ansDlg').addEventListener('click', (e) => { if (e.target === $('ansDlg')) $('ansX').click(); });
+function speak(text, quiet) {
+  if (!quiet) toast(text);
+  try {
+    if (!('speechSynthesis' in window)) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text.replace(/a\. m\./g, 'de la mañana').replace(/p\. m\./g, 'de la tarde').replace(/;/g, ',')); u.lang = 'es-CO'; u.rate = 1.02;
+    const vs = speechSynthesis.getVoices(), v = vs.find((x) => /^es-(CO|419|MX|US)/i.test(x.lang)) || vs.find((x) => /^es/i.test(x.lang)); if (v) u.voice = v;
+    speechSynthesis.speak(u);
+  } catch {}
+}
+$('sayBtn').onclick = () => { const a = answerQuery('qué tengo hoy'); showAnswer(a); speak(a.texto, true); };
 async function handleSpeech(text) {
   text = text.trim(); if (!text) return;
-  if (/(que tengo|que hay|que me toca|mis pendientes|resumen)/.test(MPParse.plain(text)) && text.split(' ').length <= 6) { speak(summaryText()); return; }
+  if (isQuery(text)) { const a = answerQuery(text); showAnswer(a); speak(a.texto, true); $('hint').textContent = 'Preguntaste: «' + text + '».'; return; }
   try { const t = await addFromText(text, 'voz'); if (t) $('hint').textContent = 'Entendí: «' + text + '».'; } catch (e) { $('hint').textContent = e.message; }
 }
 let pushOn = false;
@@ -787,6 +880,31 @@ if (isIOS && !standalone()) { $('installRow').hidden = false; $('installBtn').hi
 $('installBtn').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; $('installRow').hidden = true; };
 
 /* ================= dictado ================= */
+// Limpia lo que devuelve el dictado: muletillas, signos y números dichos con palabras.
+const NUMWORDS = { cero: 0, uno: 1, una: 1, un: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19, veinte: 20, veintiuno: 21, veintiun: 21, veintidos: 22, veintitres: 23, veinticuatro: 24, veinticinco: 25, veintiseis: 26, veintisiete: 27, veintiocho: 28, veintinueve: 29, treinta: 30, cuarenta: 40, cincuenta: 50 };
+function cleanSpeech(t) {
+  let s = String(t).replace(/[¡!]/g, ' ').replace(/\s+/g, ' ').trim();
+  s = s.replace(/^(?:eh+|em+|este|bueno|ok|oye|okey|a ver|mira)[,\s]+/i, '');
+  // «a las ocho y media», «a las tres de la tarde», «el veinticinco de diciembre», «en veinte minutos»
+  const plainW = (w) => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  // «cuarenta y cinco» → «45»
+  s = s.replace(/\b(treinta|cuarenta|cincuenta)\s+y\s+(uno|una|un|dos|tres|cuatro|cinco|seis|siete|ocho|nueve)\b/gi, (m, a, b) => String(NUMWORDS[plainW(a)] + NUMWORDS[plainW(b)]));
+  s = s.replace(/\b(a las?|las|el|en|dentro de|para las?|de)\s+(\d{1,2})\s+y\s+(\d{1,2})\b/gi, (m, pre, a, b) => pre + ' ' + a + ':' + b.padStart(2, '0'));
+  s = s.replace(/\b(a las?|las|el|en|dentro de|para las?|de)\s+([a-záéíóúñ]+)(?:\s+y\s+([a-záéíóúñ]+))?\b/gi, (m, pre, w1, w2) => {
+    const a = NUMWORDS[plainW(w1)]; if (a == null || (a === 1 && /^(en|de|el)$/i.test(pre))) return m;
+    const b = w2 != null ? NUMWORDS[plainW(w2)] : null;
+    if (w2 != null && b == null) return pre + ' ' + a + ' y ' + w2; // «a las ocho y media»
+    return pre + ' ' + (b != null && a >= 20 && b < 10 ? a + b : a) + (b != null && !(a >= 20 && b < 10) ? ' y ' + b : '');
+  });
+  s = s.replace(/\b(a las?|para las?|tipo|sobre las?)\s+(\d{1,2})\s+y\s+(\d{1,2})\b/gi, (m, pre, a, b) => pre + ' ' + a + ':' + b.padStart(2, '0'));
+  return s.replace(/\s+([,.])/g, '$1').trim();
+}
+const VOICE_EXAMPLE = 'Por ejemplo: «mañana a las 8 pagar el arriendo».';
+function voiceScore(t) {
+  if (isQuery(t)) return 4;
+  const p = MPParse.parse(cleanSpeech(t), new Date(), S.aj.listas);
+  return (p.fecha ? 2 : 0) + (p.hora ? 2 : 0) + (p.repetir ? 1 : 0) + (p.titulo.length > 2 ? 1 : 0);
+}
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const VOZ_ERR = {
   'not-allowed': 'El micrófono está bloqueado para este sitio. Permítelo en el candado de la barra de direcciones.',
@@ -802,41 +920,71 @@ if (!window.isSecureContext) {
   $('mic').hidden = true;
   $('voiceNote').textContent = 'El dictado por voz necesita que la app se abra por https (con un dominio). Por ahora puedes escribir normalmente; «Escuchar» sí funciona.';
 } else if (SR) {
-  let rec = null, finalText = '', interimText = '', listening = false, gotSomething = false, watchdog = null, hardStop = null;
+  // Dictado mejorado: escucha de forma continua hasta que haces una pausa, pide varias
+  // interpretaciones al navegador y se queda con la que mejor se entiende (voiceScore).
+  // Suena un pitido corto y vibra cuando ya puedes hablar, para no perder las primeras palabras.
+  let rec = null, segs = [], interimText = '', listening = false, gotSomething = false, watchdog = null, hardStop = null, lang = 'es-CO';
+  const beep = (f = 880, d = 0.12) => {
+    try {
+      const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+      window.__mcAudio = window.__mcAudio || new C(); const a = window.__mcAudio; if (a.state === 'suspended') a.resume();
+      const o = a.createOscillator(), g = a.createGain(), t = a.currentTime;
+      o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(g).connect(a.destination); o.start(t); o.stop(t + d + 0.02);
+    } catch {}
+  };
+  const buzz = (p) => { try { navigator.vibrate?.(p); } catch {} };
+  const best = (alts) => {
+    let top = alts[0] || '', score = -Infinity;
+    alts.forEach((t, i) => { const sc = voiceScore(t) - i * 0.5; if (sc > score) { score = sc; top = t; } });
+    return top;
+  };
+  const currentText = () => (segs.map(best).join(' ') + ' ' + interimText).replace(/\s+/g, ' ').trim();
   const reset = () => {
     listening = false; clearTimeout(watchdog); clearTimeout(hardStop);
     $('mic').classList.remove('rec'); $('mic').setAttribute('aria-label', 'Dictar por voz');
   };
   const finish = () => {
     if (!listening) return;
-    const t = (finalText || interimText).trim(); finalText = ''; interimText = '';
-    reset();
-    if (t) handleSpeech(t);
+    const t = currentText(); segs = []; interimText = '';
+    reset(); beep(660, 0.1);
+    if (t) { buzz(40); handleSpeech(cleanSpeech(t)); }
     else if (!gotSomething && !$('hint').dataset.err) $('hint').textContent = VOZ_ERR['no-speech'];
   };
+  const stopSoon = (ms) => { clearTimeout(watchdog); watchdog = setTimeout(() => { try { rec.stop(); } catch {} setTimeout(finish, 700); }, ms); };
   const startRec = () => {
-    rec = new SR(); rec.lang = 'es-CO'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
-    rec.onaudiostart = () => { $('hint').textContent = 'Escuchando… di, por ejemplo, «mañana a las 8 pagar el arriendo».'; };
+    rec = new SR(); rec.lang = lang; rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 5;
+    rec.onaudiostart = () => { beep(880, 0.12); buzz(30); $('hint').textContent = 'Habla ahora… ' + VOICE_EXAMPLE; };
     rec.onresult = (e) => {
       gotSomething = true; let interim = '';
-      for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) finalText += ' ' + r[0].transcript; else interim += r[0].transcript; }
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i];
+        if (r.isFinal) segs[i] = Array.from(r, (x) => x.transcript.trim());
+        else interim += r[0].transcript;
+      }
       interimText = interim;
-      $('hint').textContent = 'Escuchando: ' + (finalText + ' ' + interim).trim();
-      clearTimeout(watchdog); watchdog = setTimeout(() => { try { rec.stop(); } catch {} setTimeout(finish, 800); }, 2500); // 2,5 s de silencio: termina
+      $('hint').textContent = 'Escuchando: ' + currentText();
+      // Pausa de 1,8 s tras una frase completa, o 3 s si va a mitad: termina.
+      stopSoon(interim ? 3000 : 1800);
     };
-    rec.onerror = (e) => { $('hint').dataset.err = '1'; $('hint').textContent = VOZ_ERR[e.error] || 'No se pudo usar el dictado (' + e.error + ').'; if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { $('mic').hidden = true; } };
+    rec.onerror = (e) => {
+      if (e.error === 'language-not-supported' && lang !== 'es-ES') { lang = 'es-ES'; reset(); try { startRec(); } catch {} return; }
+      if (e.error === 'no-speech' && gotSomething) return;
+      $('hint').dataset.err = '1'; $('hint').textContent = VOZ_ERR[e.error] || 'No se pudo usar el dictado (' + e.error + ').';
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { $('mic').hidden = true; }
+    };
     rec.onend = finish;
-    delete $('hint').dataset.err; finalText = ''; interimText = ''; gotSomething = false;
+    delete $('hint').dataset.err; segs = []; interimText = ''; gotSomething = false;
     rec.start();
     listening = true;
-    $('mic').classList.add('rec'); $('mic').setAttribute('aria-label', 'Detener dictado'); $('hint').textContent = 'Activando el micrófono…';
-    // Si el navegador no responde nada en 7 s, se cancela para que nunca quede colgado.
-    watchdog = setTimeout(() => { if (!gotSomething) { try { rec.abort(); } catch {} $('hint').dataset.err = '1'; $('hint').textContent = VOZ_ERR['no-speech']; reset(); } }, 7000);
-    hardStop = setTimeout(() => { try { rec.stop(); } catch {} setTimeout(finish, 800); }, 15000); // máximo 15 s
+    $('mic').classList.add('rec'); $('mic').setAttribute('aria-label', 'Detener dictado'); $('hint').textContent = 'Activando el micrófono… espera el pitido.';
+    // Si el navegador no responde nada en 8 s, se cancela para que nunca quede colgado.
+    watchdog = setTimeout(() => { if (!gotSomething) { try { rec.abort(); } catch {} $('hint').dataset.err = '1'; $('hint').textContent = VOZ_ERR['no-speech']; reset(); } }, 8000);
+    hardStop = setTimeout(() => { try { rec.stop(); } catch {} setTimeout(finish, 700); }, 25000); // máximo 25 s
   };
   $('mic').hidden = false;
   $('mic').onclick = () => {
-    if (listening) { try { rec.stop(); } catch {} setTimeout(finish, 800); return; }
+    if (listening) { try { rec.stop(); } catch {} setTimeout(finish, 700); return; }
     try { startRec(); } catch (e) { reset(); $('hint').textContent = 'No se pudo iniciar el dictado. Intenta de nuevo.'; }
   };
 } else {

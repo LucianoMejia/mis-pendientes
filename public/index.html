@@ -150,7 +150,8 @@
     <h2>App y voz</h2>
     <div class="opt" id="installRow" hidden><div><b>Instalar en este equipo</b><span class="note" id="installNote">Ábrela como una app, sin el navegador.</span></div><button class="btn" id="installBtn" type="button">Instalar</button></div>
     <div class="opt"><div><b>¿Qué tengo hoy?</b><span class="note">Te lo dice en voz alta.</span></div><button class="btn" id="sayBtn" type="button">Escuchar</button></div>
-    <p class="note mt" id="voiceNote">Toca el micrófono y di, por ejemplo: «recuérdame mañana a las 8 pagar el arriendo», «en 20 minutos sacar la ropa», «todos los días a las 9 de la noche tomar la pastilla» o «¿qué tengo hoy?».</p>
+    <div class="opt"><div><b>Sonido con la app abierta</b><span class="note">Campanita y aviso grande a la hora exacta. Con la app cerrada suena el tono de notificaciones del equipo.</span></div><button class="btn" id="alTest" type="button">Probar</button></div>
+    <p class="note mt" id="voiceNote">Toca el micrófono y di, por ejemplo: «recuérdame mañana a las 8 pagar el arriendo», «en 20 minutos sacar la ropa», «todos los días a las 9 de la noche tomar la pastilla». También puedes preguntar: «¿qué tengo mañana?», «¿qué tengo el viernes?», «tareas del 24 de diciembre», «¿qué tengo esta semana?» o «¿qué tengo atrasado?».</p>
     <p class="note live" id="setHint" aria-live="polite"></p>
   </div>
   <div class="card about">
@@ -240,6 +241,25 @@
     <p class="err" id="tkErr" role="alert"></p>
     <div class="acts"><button class="btn danger" id="tkDel" type="button">Borrar</button><span class="grow"></span><button class="btn" id="tkNo" type="button">Cancelar</button><button class="btn primary" id="tkOk">Guardar</button></div>
   </form>
+</div>
+
+<!-- Alarma con la app abierta -->
+<div class="modal-bg" id="alarm" role="alertdialog" aria-modal="true" aria-labelledby="alT">
+  <div class="modal alarm">
+    <div class="bell"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></div>
+    <h3 id="alT"></h3>
+    <p class="note" id="alP"></p>
+    <div class="acts col"><button class="btn primary" id="alDone" type="button">Hecha</button><button class="btn" id="alSnooze" type="button">En 10 minutos</button><button class="btn" id="alOpen" type="button">Ver la tarea</button></div>
+  </div>
+</div>
+
+<!-- Respuesta a «¿qué tengo…?» -->
+<div class="modal-bg" id="ansDlg" role="dialog" aria-modal="true" aria-labelledby="ansT">
+  <div class="modal wide ans">
+    <div class="ahead"><h3 id="ansT"></h3><button class="ib" id="ansX" type="button" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+    <p class="note" id="ansP"></p>
+    <ul class="tasks" id="ansList"></ul>
+  </div>
 </div>
 
 <!-- Posponer -->

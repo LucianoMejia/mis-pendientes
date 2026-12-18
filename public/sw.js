@@ -1,7 +1,7 @@
 'use strict';
 // Service worker: permite instalar la app, abrirla sin conexión y recibir avisos.
 // Desde la notificación se puede marcar la tarea como hecha o posponerla sin abrir la app.
-const VERSION = 'mp-v1';
+const VERSION = 'mp-v2';
 const SHELL = ['./', 'index.html', 'styles.css', 'parse.js', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/logo.svg'];
 const SHELL_URLS = SHELL.map((p) => new URL(p, self.registration.scope).href);
 
