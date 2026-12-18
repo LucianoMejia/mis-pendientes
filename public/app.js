@@ -1124,7 +1124,11 @@ const loadVersion = () => fetch(CFG.api + '/salud').then((r) => r.json()).then((
 /* ================= arranque ================= */
 dots();
 if ('serviceWorker' in navigator && window.isSecureContext) {
-  navigator.serviceWorker.register(BASE + 'sw.js', { scope: BASE }).catch(() => {});
+  // Siempre la versión nueva: busca actualización al abrir y, si cambia, recarga una sola vez.
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloading) { reloading = true; location.reload(); } });
+  navigator.serviceWorker.register(BASE + 'sw.js', { scope: BASE, updateViaCache: 'none' }).then((r) => { r.update().catch(() => {}); setInterval(() => r.update().catch(() => {}), 30 * 60000); }).catch(() => {});
   navigator.serviceWorker.addEventListener('message', (e) => { if (e.data === 'refresh' && S.me) loadTasks(); });
 }
 addEventListener('online', () => { if (S.me) loadTasks(); });

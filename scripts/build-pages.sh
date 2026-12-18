@@ -22,6 +22,10 @@ sed -i -E \
 	index.html
 grep -q 'Content-Security-Policy' index.html || { echo "no se pudo poner la CSP en index.html" >&2; exit 1; }
 sed -i -E "s#\": \"/#\": \"${BASE}#g" manifest.webmanifest
+# Íconos, manifiesto y service worker con la versión: cada publicación obliga a todos a bajar lo nuevo.
+sed -i -E "s#(href|src)=\"(${BASE}(icons/[^\"?]+|manifest\.webmanifest))\"#\1=\"\2?v=${VER}\"#g" index.html 404.html 2>/dev/null || true
+sed -i -E "s#\"src\": \"(${BASE}icons/[^\"?]+)\"#\"src\": \"\1?v=${VER}\"#g" manifest.webmanifest
+sed -i -E "s#const VERSION = '(m[cp])-[^']*'#const VERSION = '\1-${VER}'#" sw.js
 printf '{ "api": "%s" }\n' "$API_URL" > config.json
 cp index.html 404.html
 touch .nojekyll
