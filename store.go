@@ -48,6 +48,7 @@ type Lista struct {
 	ID     string `json:"id"`
 	Nombre string `json:"nombre"`
 	Color  string `json:"color"`
+	Icono  string `json:"icono"`
 }
 
 type Session struct {

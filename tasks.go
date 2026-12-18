@@ -53,16 +53,17 @@ type Tarea struct {
 
 var (
 	hexColor  = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
+	iconName  = regexp.MustCompile(`^[a-z]{1,20}$`)
 	hhmm      = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
 	repetirOK = map[string]bool{"": true, "diario": true, "laborables": true, "semanal": true, "mensual": true, "anual": true}
 )
 
 func defaultListas() []Lista {
 	return []Lista{
-		{ID: "personal", Nombre: "Personal", Color: "#0071E3"},
-		{ID: "casa", Nombre: "Casa", Color: "#FF9F0A"},
-		{ID: "trabajo", Nombre: "Trabajo", Color: "#AF52DE"},
-		{ID: "mercado", Nombre: "Mercado", Color: "#34C759"},
+		{ID: "personal", Nombre: "Personal", Color: "#0071E3", Icono: "personal"},
+		{ID: "casa", Nombre: "Casa", Color: "#FF9F0A", Icono: "casa"},
+		{ID: "trabajo", Nombre: "Trabajo", Color: "#AF52DE", Icono: "trabajo"},
+		{ID: "mercado", Nombre: "Mercado", Color: "#34C759", Icono: "mercado"},
 	}
 }
 

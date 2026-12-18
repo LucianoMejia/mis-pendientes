@@ -45,6 +45,7 @@ const when = (ts) => new Date(ts).toLocaleString('es-CO', { day: 'numeric', mont
 
 /* ================= estado ================= */
 const S = { me: null, aj: { listas: [] }, tasks: [], tab: 'hoy', lista: 'todas', q: '', locked: false, seg: null, pushKey: null };
+const lIcon = (l) => ICONS.iconFor(l.icono, l.nombre);
 const listOf = (id) => S.aj.listas.find((l) => l.id === id) || S.aj.listas[0] || { id: '', nombre: 'Personal', color: '#0071E3' };
 const dueTs = (t) => { if (!t.fecha) return Infinity; const [y, m, d] = t.fecha.split('-').map(Number); const [H, M] = (t.hora || '23:59').split(':').map(Number); return new Date(y, m - 1, d, H, M).getTime(); };
 const overdue = (t) => !t.hecha && t.fecha && (t.fecha < today() || (t.fecha === today() && t.hora && dueTs(t) < Date.now()));
@@ -231,7 +232,7 @@ function taskRow(t) {
   if (t.repetir) add(ICON.rep, REP[t.repetir]);
   if (t.subtareas?.length) add(ICON.steps, t.subtareas.filter((s) => s.hecha).length + '/' + t.subtareas.length);
   if (t.prioridad) add(ICON.flag, t.prioridad === 2 ? 'Urgente' : 'Importante', 'pri');
-  if (S.lista === 'todas' || S.tab !== 'listas') { const l = listOf(t.lista); const s = el('span', 'ldot'); s.style.setProperty('--lc', l.color); s.append(l.nombre); meta.append(s); }
+  if (S.lista === 'todas' || S.tab !== 'listas') { const l = listOf(t.lista); const s = el('span', 'ltag'); s.style.setProperty('--lc', l.color); s.innerHTML = ICONS.svg(lIcon(l)); s.append(l.nombre); meta.append(s); }
   if (meta.childNodes.length) body.append(meta);
   li.append(ck, body);
   if (!t.hecha && t.fecha && (t.fecha < today() || (t.fecha === today() && (!t.hora || dueTs(t) <= Date.now())))) {
@@ -287,16 +288,16 @@ function renderProx() {
 }
 function renderListas() {
   const ch = $('lChips'); ch.textContent = '';
-  const mk = (id, name, color, n) => {
+  const mk = (id, name, color, n, icon) => {
     const b = el('button', 'lchip' + (S.lista === id ? ' on' : '')); b.type = 'button'; b.setAttribute('role', 'tab');
-    if (color) { const d = el('i'); d.style.background = color; b.append(d); }
+    b.append(color ? ICONS.badge(icon, color, 'sm') : ICONS.badge('check', '#8E8E93', 'sm'));
     b.append(name); if (n) b.append(el('small', null, String(n)));
     b.onclick = () => { S.lista = id; renderListas(); };
     ch.append(b);
   };
   const pend = S.tasks.filter((t) => !t.hecha);
   mk('todas', 'Todas', null, pend.length);
-  for (const l of S.aj.listas) mk(l.id, l.nombre, l.color, pend.filter((t) => t.lista === l.id).length);
+  for (const l of S.aj.listas) mk(l.id, l.nombre, l.color, pend.filter((t) => t.lista === l.id).length, lIcon(l));
   const q = MPParse.plain(S.q.trim());
   const match = (t) => (S.lista === 'todas' || t.lista === S.lista) && (!q || MPParse.plain(t.titulo + ' ' + (t.notas || '')).includes(q));
   const items = pend.filter(match).sort(byDue);
@@ -416,7 +417,7 @@ function renderQuickChips() {
   if (p.fecha) chip(ICON.clock, dayLabel(p.fecha) + (p.hora ? ' · ' + hora12(p.hora) : ''));
   if (p.repetir) chip(ICON.rep, REP[p.repetir]);
   if (p.prioridad) chip(ICON.flag, p.prioridad === 2 ? 'Urgente' : 'Importante');
-  if (p.lista) { const c = el('span', 'qc ldot'); c.style.setProperty('--lc', listOf(p.lista).color); c.append(listOf(p.lista).nombre); box.append(c); }
+  if (p.lista) { const l = listOf(p.lista); chip(ICONS.svg(lIcon(l)), l.nombre); box.lastChild.style.cssText = 'background:' + l.color + ';color:#fff'; }
   if (p.subtareas.length) chip(ICON.steps, p.subtareas.length + (p.subtareas.length === 1 ? ' paso' : ' pasos'));
   if (p.notas) chip('<svg viewBox="0 0 24 24"><path d="M4 4h16v12l-4 4H4z"/><path d="M8 9h8M8 13h5"/></svg>', 'Nota');
   if (p.insistir === 0) chip(ICON.snooze, 'Sin insistir'); else if (p.insistir > 0) chip(ICON.snooze, 'Insiste cada ' + p.insistir + ' min');
@@ -560,8 +561,8 @@ function drawListsEditor() {
   const ul = $('listsEd'); ul.textContent = '';
   S.aj.listas.forEach((l, i) => {
     const li = el('li', 'led');
-    const c = el('button', 'cdot'); c.type = 'button'; c.style.background = l.color; c.title = 'Cambiar color'; c.setAttribute('aria-label', 'Cambiar color de ' + l.nombre);
-    c.onclick = () => { const k = (COLORS.indexOf(l.color) + 1) % COLORS.length; saveLists(S.aj.listas.map((x, j) => (j === i ? { ...x, color: COLORS[k] } : x))); };
+    const c = el('button', 'lbadge'); c.type = 'button'; c.title = 'Cambiar ícono y color'; c.setAttribute('aria-label', 'Cambiar ícono y color de ' + l.nombre);
+    c.append(ICONS.badge(lIcon(l), l.color)); c.onclick = () => openListEditor(i);
     const n = el('input', 'input sm'); n.value = l.nombre; n.maxLength = 40; n.setAttribute('aria-label', 'Nombre de la lista');
     n.onchange = () => { const v = n.value.trim(); if (v && v !== l.nombre) saveLists(S.aj.listas.map((x, j) => (j === i ? { ...x, nombre: v } : x))); else n.value = l.nombre; };
     const cnt = S.tasks.filter((t) => t.lista === l.id && !t.hecha).length;
@@ -575,9 +576,37 @@ function drawListsEditor() {
     li.append(c, n, el('small', null, cnt ? cnt + ' pendiente' + (cnt === 1 ? '' : 's') : ''), d); ul.append(li);
   });
 }
+/* Editor de lista: nombre, color e ícono (como los proyectos de Claude). */
+const LIST_ICONS = ['personal', 'casa', 'trabajo', 'mercado', 'estudio', 'libro', 'dinero', 'salud', 'gym', 'familia', 'viaje', 'carro', 'ideas', 'musica', 'codigo', 'regalo', 'mascota', 'planta', 'calendario', 'estrella', 'corazon', 'comida', 'ropa', 'bandera'];
+let lpIdx = -1, lpColor = COLORS[0], lpIcon = 'personal';
+function drawPicker() {
+  $('lpPrev').textContent = ''; $('lpPrev').append(ICONS.badge(lpIcon, lpColor, 'lg'));
+  const cs = $('lpColors'); cs.textContent = '';
+  for (const c of COLORS) { const b = el('button', 'sw' + (c === lpColor ? ' on' : '')); b.type = 'button'; b.style.background = c; b.setAttribute('aria-label', 'Color'); b.onclick = () => { lpColor = c; drawPicker(); }; cs.append(b); }
+  const is = $('lpIcons'); is.textContent = '';
+  for (const k of LIST_ICONS) { const b = el('button', 'ic' + (k === lpIcon ? ' on' : '')); b.type = 'button'; b.innerHTML = ICONS.svg(k); b.setAttribute('aria-label', k); b.style.setProperty('--bc', lpColor); b.onclick = () => { lpIcon = k; drawPicker(); }; is.append(b); }
+}
+function openListEditor(i) {
+  lpIdx = i; const l = i >= 0 ? S.aj.listas[i] : null;
+  $('lpT').textContent = l ? 'Editar lista' : 'Nueva lista';
+  $('lpName').value = l?.nombre || '';
+  lpColor = l?.color || COLORS[S.aj.listas.length % COLORS.length];
+  lpIcon = l ? lIcon(l) : 'bandera';
+  $('lpErr').textContent = ''; drawPicker();
+  $('lpDlg').classList.add('show'); setTimeout(() => $('lpName').focus(), 60);
+}
+$('lpName').addEventListener('input', () => { if (lpIdx < 0) { const k = ICONS.iconFor('', $('lpName').value); if (k !== 'bandera') { lpIcon = k; drawPicker(); } } });
+$('lpNo').onclick = () => $('lpDlg').classList.remove('show');
+$('lpForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = $('lpName').value.trim(); if (!name) { $('lpErr').textContent = 'Escribe un nombre.'; return; }
+  const ls = S.aj.listas.map((x) => ({ ...x }));
+  if (lpIdx >= 0) Object.assign(ls[lpIdx], { nombre: name, color: lpColor, icono: lpIcon });
+  else ls.push({ id: '', nombre: name, color: lpColor, icono: lpIcon });
+  await saveLists(ls); $('lpDlg').classList.remove('show');
+});
 function saveLists(ls) { return saveAj({ listas: ls }); }
-$('addList').onclick = () => dialog({ title: 'Nueva lista', fields: [{ id: 'n', label: 'Nombre', maxlength: 40, placeholder: 'Ej. Universidad' }], ok: 'Crear',
-  submit: async (v) => { if (!v.n.trim()) return 'Escribe un nombre.'; await saveLists([...S.aj.listas, { id: '', nombre: v.n.trim(), color: COLORS[S.aj.listas.length % COLORS.length] }]); } });
+$('addList').onclick = () => openListEditor(-1);
 
 /* ================= voz: qué tengo hoy ================= */
 // ¿Pregunta por sus tareas? «qué tengo mañana», «tareas del viernes», «qué hay esta semana», «qué tengo atrasado».

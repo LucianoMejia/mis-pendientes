@@ -487,3 +487,31 @@ main{max-width:1120px}
   .view.set>*{break-inside:avoid;margin-bottom:16px;display:block}
   .view.set>.card.about,.view.set>.span2{column-span:all}
 }
+
+/* ================= íconos de color (categorías y listas) ================= */
+.ibadge{--bc:#0071E3;width:32px;height:32px;flex:none;border-radius:10px;display:inline-grid;place-items:center;color:#fff;background:linear-gradient(160deg,color-mix(in srgb,var(--bc) 82%,#fff),var(--bc));box-shadow:inset 0 0 0 .5px rgba(0,0,0,.06),0 1px 2px color-mix(in srgb,var(--bc) 35%,transparent)}
+.ibadge .ico{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ibadge.sm{width:22px;height:22px;border-radius:7px}.ibadge.sm .ico{width:13px;height:13px;stroke-width:2.2}
+.ibadge.lg{width:44px;height:44px;border-radius:13px}.ibadge.lg .ico{width:24px;height:24px}
+.cico{--bc:#0071E3;width:22px!important;height:22px!important;border-radius:7px!important;display:inline-grid;place-items:center;color:#fff;background:var(--bc)!important}
+.cico .ico{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.tm .ltag{--lc:#0071E3;gap:4px}
+.tm .ltag .ico{width:12px;height:12px;padding:3px;box-sizing:content-box;border-radius:5px;background:var(--lc);color:#fff;stroke:#fff;stroke-width:2.4;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.lchip{padding:0 14px 0 6px;gap:8px}
+.lchip.on{background:var(--panel);color:var(--ink);box-shadow:0 0 0 2px var(--accent),var(--shadow)}
+.lchip.on small{color:var(--ink-faint)}
+.lbadge{border-radius:10px;transition:transform 160ms var(--ease-out)}
+.lbadge:active{transform:scale(.92)}
+.lprow{display:flex;align-items:center;gap:12px;margin:6px 0 14px}
+.lprow .input{flex:1}
+.swatches{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.swatches .sw{width:30px;height:30px;border-radius:50%;transition:transform 160ms var(--ease-out),box-shadow 160ms var(--ease-out)}
+.swatches .sw.on{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--ink)}
+.swatches .sw:active{transform:scale(.9)}
+.icgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));gap:6px;margin-top:8px}
+.icgrid .ic{height:42px;border-radius:10px;display:grid;place-items:center;background:var(--fill);color:var(--ink-soft);transition:background-color 140ms var(--ease-out),color 140ms var(--ease-out),transform 140ms var(--ease-out)}
+.icgrid .ic .ico{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.icgrid .ic.on{background:var(--bc);color:#fff}
+.icgrid .ic:active{transform:scale(.92)}
+@media (hover:hover) and (pointer:fine){.icgrid .ic:hover:not(.on){background:var(--fill-strong)}}
+.qc .ico{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}

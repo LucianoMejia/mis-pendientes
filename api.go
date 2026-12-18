@@ -323,6 +323,9 @@ func (a *App) putAjustes(w http.ResponseWriter, r *http.Request) {
 			if !hexColor.MatchString(l.Color) {
 				l.Color = "#0071E3"
 			}
+			if !iconName.MatchString(l.Icono) {
+				l.Icono = ""
+			}
 			seen[l.ID] = true
 			clean = append(clean, l)
 		}
