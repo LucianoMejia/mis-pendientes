@@ -1,0 +1,22 @@
+{
+  "nombre": "José Luciano Mejía Arias",
+  "rol": "Autor · desarrollador de software",
+  "foto": "https://avatars.githubusercontent.com/LucianoMejia?s=160",
+  "redes": [
+    {
+      "red": "GitHub",
+      "usuario": "@LucianoMejia",
+      "url": "https://github.com/LucianoMejia"
+    },
+    {
+      "red": "LinkedIn",
+      "usuario": "José Luciano Mejía Arias",
+      "url": "https://www.linkedin.com/in/jos%C3%A9-luciano-mej%C3%ADa-arias-a35806383/"
+    },
+    {
+      "red": "Instagram",
+      "usuario": "@lucianomejia17",
+      "url": "https://instagram.com/lucianomejia17"
+    }
+  ]
+}

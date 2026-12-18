@@ -1,0 +1,10 @@
+services:
+  mis-pendientes:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+    stdin_open: true   # permite usar los comandos con: docker attach <contenedor>

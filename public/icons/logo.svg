@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFB340"/><stop offset="1" stop-color="#FF6A2B"/></linearGradient>
+<radialGradient id="glow" cx="0.3" cy="0.12" r="0.9"><stop offset="0" stop-color="#fff" stop-opacity=".3"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<linearGradient id="card" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#FFF3E8"/></linearGradient>
+<filter id="sh" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#7A2A00" flood-opacity=".32"/></filter>
+</defs><rect width="512" height="512" rx="114" fill="url(#bg)"/><rect width="512" height="512" rx="114" fill="url(#glow)"/><g transform="translate(256 256) scale(1.0) translate(-264 -262)"><g filter="url(#sh)"><rect x="120" y="112" width="250" height="300" rx="42" fill="url(#card)"/></g>
+<circle cx="178" cy="196" r="21" fill="#FF7A2E"/><path d="M168 196 l7 7 l13 -14" stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="216" y="186" width="110" height="20" rx="10" fill="#F2D9C8"/>
+<circle cx="178" cy="262" r="21" fill="#FF7A2E"/><path d="M168 262 l7 7 l13 -14" stroke="#fff" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="216" y="252" width="90" height="20" rx="10" fill="#F2D9C8"/>
+<circle cx="178" cy="328" r="19" fill="none" stroke="#F0B48F" stroke-width="5"/>
+<rect x="216" y="318" width="70" height="20" rx="10" fill="#F2D9C8"/>
+<g filter="url(#sh)"><circle cx="366" cy="366" r="72" fill="#1F6FEB"/></g>
+<circle cx="366" cy="366" r="72" fill="#0A6CF0"/>
+<path d="M366 322 a28 28 0 0 1 28 28 v22 l10 14 h-76 l10 -14 v-22 a28 28 0 0 1 28 -28z" fill="#fff"/>
+<circle cx="366" cy="403" r="8" fill="#fff"/></g></svg>

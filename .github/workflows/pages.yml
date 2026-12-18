@@ -1,0 +1,62 @@
+name: Página en GitHub Pages
+
+# Publica public/ en GitHub Pages apuntando a la API del panel (por el túnel https del servidor).
+# La dirección del túnel cambia cuando el servidor se reinicia: cada 10 minutos se revisa y,
+# si cambió, se vuelve a publicar sola.
+on:
+  push:
+    branches: [main]
+    paths: ["public/**", "scripts/build-pages.sh", ".github/workflows/pages.yml"]
+  workflow_run:
+    workflows: ["Probar, publicar y desplegar"]
+    types: [completed]
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    if: ${{ vars.PTERO_ENABLED == 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') }}
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dirección https de la API
+        id: api
+        env:
+          PTERO_URL: ${{ vars.PTERO_URL || secrets.PTERO_URL }}
+          PTERO_API_KEY: ${{ secrets.PTERO_API_KEY }}
+          PTERO_SERVER: ${{ vars.PTERO_SERVER_ID || secrets.PTERO_SERVER_ID }}
+          PTERO_WAIT: ${{ github.event_name == 'schedule' && '30' || '240' }}
+        run: |
+          url="${{ vars.API_URL }}"
+          [ -z "$url" ] && url="$(deploy/tunel-url.sh)"
+          if [ -z "$url" ]; then echo "::error::El servidor aún no tiene túnel https (mira la consola del panel)"; exit 1; fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          owner="${GITHUB_REPOSITORY_OWNER,,}"; repo="${GITHUB_REPOSITORY#*/}"
+          live="$(curl -fsS "https://$owner.github.io/$repo/config.json?t=$(date +%s)" 2>/dev/null | jq -r '.api // empty' || true)"
+          echo "API: $url · publicada: ${live:-ninguna}"
+          if [ "$live" = "$url" ] && [ "${{ github.event_name }}" = "schedule" ]; then echo "same=1" >> "$GITHUB_OUTPUT"; fi
+      - name: Armar la página
+        if: steps.api.outputs.same != '1'
+        run: scripts/build-pages.sh "${{ steps.api.outputs.url }}"
+      - uses: actions/configure-pages@v5
+        if: steps.api.outputs.same != '1'
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.api.outputs.same != '1'
+        with:
+          path: _site
+      - id: deploy
+        if: steps.api.outputs.same != '1'
+        uses: actions/deploy-pages@v4

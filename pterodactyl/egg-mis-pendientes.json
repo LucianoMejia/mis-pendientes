@@ -1,0 +1,133 @@
+{
+    "_comment": "DO NOT EDIT: FILE GENERATED AUTOMATICALLY BY PTERODACTYL PANEL - PTERODACTYL.IO",
+    "meta": {
+        "version": "PTDL_v2",
+        "update_url": null
+    },
+    "exported_at": "2026-12-18T12:00:00-05:00",
+    "name": "Mis pendientes",
+    "author": "admin@example.com",
+    "description": "App personal de finanzas (Go): un solo servidor sirve la página y la API. Al instalar compila desde GitHub; las actualizaciones llegan con el despliegue automático o reinstalando.",
+    "features": null,
+    "docker_images": {
+        "Debian (ptero-eggs)": "ghcr.io/ptero-eggs/yolks:debian",
+        "Debian (parkervcp, paneles antiguos)": "ghcr.io/parkervcp/yolks:debian"
+    },
+    "file_denylist": [],
+    "startup": "if [ -f mis-pendientes.new ]; then mv -f mis-pendientes.new mis-pendientes; fi; chmod +x mis-pendientes; ./mis-pendientes",
+    "config": {
+        "files": "{}",
+        "startup": "{\"done\": \"lista en el puerto\"}",
+        "logs": "{}",
+        "stop": "^C"
+    },
+    "scripts": {
+        "installation": {
+            "script": "#!/bin/bash\n# Instalación de Mis pendientes: descarga el código y compila el ejecutable (no necesita Go en el servidor).\nset -e\napt-get update -qq && apt-get install -y -qq git ca-certificates > /dev/null\n\nREPO=\"${GIT_ADDRESS:-https://github.com/LucianoMejia/mis-pendientes}\"\nREPO=\"${REPO%.git}\"\nif [ -n \"${ACCESS_TOKEN}\" ]; then\n  REPO=\"https://${USERNAME:-git}:${ACCESS_TOKEN}@${REPO#https://}\"\nfi\n\nrm -rf /tmp/src\ngit clone --depth 1 ${BRANCH:+--branch \"$BRANCH\"} \"$REPO.git\" /tmp/src\ncd /tmp/src\nVERSION=\"$(git describe --tags --always 2>/dev/null || echo instalado)\"\nCOMMIT=\"$(git rev-parse HEAD)\"\nFECHA=\"$(git log -1 --format=%cs)\"\nCGO_ENABLED=0 go build -trimpath -ldflags \"-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.buildDate=${FECHA}\" -o /mnt/server/mis-pendientes .\nchmod +x /mnt/server/mis-pendientes\nmkdir -p /mnt/server/data\necho \"Mis pendientes ${VERSION} instalada.\"\n",
+            "container": "golang:1.24-bookworm",
+            "entrypoint": "bash"
+        }
+    },
+    "variables": [
+        {
+            "name": "Repositorio Git",
+            "description": "Dirección del repositorio a compilar.",
+            "env_variable": "GIT_ADDRESS",
+            "default_value": "https://github.com/LucianoMejia/mis-pendientes",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:255",
+            "field_type": "text"
+        },
+        {
+            "name": "Rama",
+            "description": "Rama a compilar.",
+            "env_variable": "BRANCH",
+            "default_value": "main",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:64",
+            "field_type": "text"
+        },
+        {
+            "name": "Usuario de GitHub",
+            "description": "Solo si el repositorio es privado.",
+            "env_variable": "USERNAME",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string|max:64",
+            "field_type": "text"
+        },
+        {
+            "name": "Token de GitHub",
+            "description": "Solo si el repositorio es privado: token con permiso de lectura.",
+            "env_variable": "ACCESS_TOKEN",
+            "default_value": "",
+            "user_viewable": false,
+            "user_editable": true,
+            "rules": "nullable|string|max:255",
+            "field_type": "text"
+        },
+        {
+            "name": "Usuario administrador",
+            "description": "Usuario del primer administrador (solo se usa la primera vez).",
+            "env_variable": "ADMIN_USER",
+            "default_value": "admin",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:32",
+            "field_type": "text"
+        },
+        {
+            "name": "Contraseña del administrador",
+            "description": "Solo la primera vez. Vacía = se genera una y se muestra en la consola. Mínimo 10 caracteres con letras y números.",
+            "env_variable": "ADMIN_PASSWORD",
+            "default_value": "",
+            "user_viewable": false,
+            "user_editable": true,
+            "rules": "nullable|string|max:200",
+            "field_type": "text"
+        },
+        {
+            "name": "Dirección pública (https)",
+            "description": "Dirección https por la que entrarás a la app, p. ej. https://cuentas.dpdns.org o https://nodo.tailnet.ts.net. Necesaria para notificaciones, instalar en el celular y usar el micrófono.",
+            "env_variable": "PUBLIC_URL",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|url|max:255",
+            "field_type": "text"
+        },
+        {
+            "name": "Detrás de un proxy",
+            "description": "true si usas Cloudflare, Nginx Proxy Manager o Caddy delante (para registrar la IP real).",
+            "env_variable": "TRUST_PROXY",
+            "default_value": "false",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|in:true,false",
+            "field_type": "text"
+        },
+        {
+            "name": "Contacto para notificaciones",
+            "description": "Correo en formato mailto: para el servicio de notificaciones.",
+            "env_variable": "VAPID_CONTACT",
+            "default_value": "mailto:admin@example.com",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:255",
+            "field_type": "text"
+        },
+        {
+            "name": "Zona horaria",
+            "description": "Zona horaria por defecto de los recordatorios.",
+            "env_variable": "TZ_DEFAULT",
+            "default_value": "America/Bogota",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:64",
+            "field_type": "text"
+        }
+    ]
+}

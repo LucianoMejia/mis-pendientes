@@ -1,0 +1,12 @@
+# Datos y configuración local (nunca a GitHub)
+data/
+.env
+
+# Ejecutables
+/mis-pendientes
+/mis-pendientes.new
+/dist/
+*.exe
+
+.DS_Store
+_site/
