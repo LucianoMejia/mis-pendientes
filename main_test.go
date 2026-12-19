@@ -428,7 +428,7 @@ func TestNextDate(t *testing.T) {
 		{"2026-12-01", "diario", "2026-12-19"},
 	}
 	for _, c := range cases {
-		if got := nextDate(c.fecha, c.rep, today); got != c.want {
+		if got := nextDate(c.fecha, c.rep, today, 0, nil); got != c.want {
 			t.Errorf("%s %s: %s, se esperaba %s", c.fecha, c.rep, got, c.want)
 		}
 	}
@@ -590,5 +590,62 @@ func TestHistorial(t *testing.T) {
 	_, _, list, _ = c.do("GET", "/api/historial", nil)
 	if len(list) != 0 {
 		t.Fatal("borrar historial", list)
+	}
+}
+
+func TestNextSlotCadaMinutos(t *testing.T) {
+	loc := time.UTC
+	at := func(s string) time.Time { x, _ := time.ParseInLocation("2006-01-02 15:04", s, loc); return x }
+	tk := Tarea{Fecha: "2026-12-18", Hora: "08:00", Cada: 30, Desde: "08:00", Hasta: "22:00", Repetir: "diario"}
+	cases := []struct{ after, want string }{
+		{"2026-12-18 07:10", "2026-12-18 08:00"},
+		{"2026-12-18 08:00", "2026-12-18 08:30"},
+		{"2026-12-18 21:16", "2026-12-18 21:30"},
+		{"2026-12-18 21:45", "2026-12-18 22:00"},
+		{"2026-12-18 22:00", "2026-12-19 08:00"},
+	}
+	for _, c := range cases {
+		f, h, ok := nextSlot(tk, at(c.after), loc)
+		if !ok || f+" "+h != c.want {
+			t.Errorf("después de %s: %s %s %v, quería %s", c.after, f, h, ok, c.want)
+		}
+	}
+	// De lunes a viernes: el viernes por la noche salta al lunes.
+	tk.Repetir, tk.Fecha = "laborables", "2026-12-18"
+	if f, h, _ := nextSlot(tk, at("2026-12-18 22:30"), loc); f+" "+h != "2026-12-21 08:00" {
+		t.Errorf("laborables: %s %s", f, h)
+	}
+	// Solo por hoy: pasada la hora final, ya no hay más.
+	tk.Repetir = ""
+	if _, _, ok := nextSlot(tk, at("2026-12-18 22:10"), loc); ok {
+		t.Error("solo hoy no debería seguir mañana")
+	}
+	// Cada 2 horas de 9 a 17.
+	tk = Tarea{Fecha: "2026-12-18", Cada: 120, Desde: "09:00", Hasta: "17:00", Repetir: "diario"}
+	if f, h, _ := nextSlot(tk, at("2026-12-18 17:30"), loc); f+" "+h != "2026-12-19 09:00" {
+		t.Errorf("cada 2 h: %s %s", f, h)
+	}
+}
+
+func TestRepetirCadaNDiasYDiasSemana(t *testing.T) {
+	today := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC) // viernes
+	if got := nextDate("2026-12-18", "dias", today, 3, nil); got != "2026-12-21" {
+		t.Errorf("cada 3 días: %s", got)
+	}
+	// Lunes, miércoles y viernes: después del viernes viene el lunes.
+	if got := nextDate("2026-12-18", "semanal", today, 0, []int{1, 3, 5}); got != "2026-12-21" {
+		t.Errorf("L-M-V: %s", got)
+	}
+	// Cada 30 minutos de 8 a 10, día de por medio.
+	loc := time.UTC
+	tk := Tarea{Fecha: "2026-12-18", Hora: "08:00", Cada: 30, Desde: "08:00", Hasta: "10:00", Repetir: "dias", CadaDias: 2}
+	f, h, _ := nextSlot(tk, time.Date(2026, 12, 18, 10, 5, 0, 0, loc), loc)
+	if f+" "+h != "2026-12-20 08:00" {
+		t.Errorf("día de por medio: %s %s", f, h)
+	}
+	tk = Tarea{Fecha: "2026-12-18", Cada: 60, Desde: "09:00", Hasta: "11:00", Repetir: "semanal", Dias: []int{2, 4}}
+	f, h, _ = nextSlot(tk, time.Date(2026, 12, 18, 12, 0, 0, 0, loc), loc)
+	if f+" "+h != "2026-12-22 09:00" {
+		t.Errorf("martes y jueves: %s %s", f, h)
 	}
 }

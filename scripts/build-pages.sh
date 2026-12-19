@@ -27,7 +27,9 @@ sed -i -E "s#\": \"/#\": \"${BASE}#g" manifest.webmanifest
 sed -i -E "s#(href|src)=\"(${BASE}(icons/[^\"?]+|manifest\.webmanifest))\"#\1=\"\2?v=${VER}\"#g" index.html 404.html 2>/dev/null || true
 sed -i -E "s#\"src\": \"(${BASE}icons/[^\"?]+)\"#\"src\": \"\1?v=${VER}\"#g" manifest.webmanifest
 sed -i -E "s#const VERSION = '(m[cp])-[^']*'#const VERSION = '\1-${VER}'#" sw.js
-printf '{ "api": "%s" }\n' "$API_URL" > config.json
+WEB_SHA="$(git rev-parse HEAD 2>/dev/null || true)"
+WEB_DATE="$(git log -1 --format=%cs 2>/dev/null || date +%F)"
+printf '{ "api": "%s", "web": "%s", "webFecha": "%s" }\n' "$API_URL" "$WEB_SHA" "$WEB_DATE" > config.json
 cp index.html 404.html
 touch .nojekyll
 echo "Página lista en _site (API: $API_URL, base: $BASE)"

@@ -40,7 +40,18 @@ function hora12(h) {
   let [H, M] = h.split(':').map(Number); const pm = H >= 12; H = H % 12 || 12;
   return H + (M ? ':' + pad2(M) : '') + (pm ? ' p. m.' : ' a. m.');
 }
-const REP = { diario: 'todos los días', laborables: 'de lunes a viernes', semanal: 'cada semana', mensual: 'cada mes', anual: 'cada año' };
+const REP = { diario: 'todos los días', laborables: 'de lunes a viernes', semanal: 'cada semana', mensual: 'cada mes', anual: 'cada año', dias: 'cada varios días' };
+const DIA_CORTO = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const cadaLabel = (n) => (n % 60 === 0 ? (n === 60 ? 'cada hora' : 'cada ' + n / 60 + ' horas') : n > 60 ? 'cada ' + Math.floor(n / 60) + ' h ' + (n % 60) + ' min' : 'cada ' + n + ' min');
+// Cómo se repite, en palabras: «cada 30 min de 8:00 a. m. a 10:00 p. m. · lun, mié, vie».
+function repLabel(t) {
+  const days = t.repetir === 'dias' ? (t.cadaDias === 2 ? 'día de por medio' : 'cada ' + t.cadaDias + ' días')
+    : t.repetir === 'semanal' && t.dias?.length ? t.dias.map((d) => DIA_CORTO[d]).join(', ')
+    : t.repetir ? REP[t.repetir] : '';
+  if (!t.cada) return days;
+  const win = t.desde && t.hasta ? ' de ' + hora12(t.desde) + ' a ' + hora12(t.hasta) : '';
+  return cadaLabel(t.cada) + win + (days ? ' · ' + days : ' · solo ese día');
+}
 const when = (ts) => new Date(ts).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
 /* ================= estado ================= */
@@ -64,7 +75,7 @@ const TOK = {
 async function loadConfig() {
   try {
     const r = await fetch(BASE + 'config.json?t=' + Date.now(), { cache: 'no-store' });
-    if (r.ok) { const c = await r.json(); CFG.api = String(c.api || '').replace(/\/+$/, ''); }
+    if (r.ok) { const c = await r.json(); CFG.api = String(c.api || '').replace(/\/+$/, ''); CFG.web = String(c.web || ''); CFG.webFecha = String(c.webFecha || ''); }
   } catch {}
 }
 class ApiError extends Error { constructor(msg, status) { super(msg); this.status = status; } }
@@ -262,7 +273,7 @@ function taskRow(t) {
     const late = !t.hecha && (t.fecha < today() || (t.fecha === today() && t.hora && dueTs(t) < Date.now()));
     add(ICON.clock, (S.tab === 'hoy' && t.fecha === today() ? '' : dayLabel(t.fecha) + (t.hora ? ' · ' : '')) + hora12(t.hora) || dayLabel(t.fecha), late ? 'late' : '');
   }
-  if (t.repetir) add(ICON.rep, REP[t.repetir]);
+  if (t.repetir || t.cada) add(ICON.rep, repLabel(t));
   if (t.subtareas?.length) add(ICON.steps, t.subtareas.filter((s) => s.hecha).length + '/' + t.subtareas.length);
   if (t.prioridad) add(ICON.flag, t.prioridad === 2 ? 'Urgente' : 'Importante', 'pri');
   if (S.lista === 'todas' || S.tab !== 'listas') { const l = listOf(t.lista); const s = el('span', 'ltag'); s.style.setProperty('--lc', l.color); s.innerHTML = ICONS.svg(lIcon(l)); s.append(l.nombre); meta.append(s); }
@@ -422,7 +433,7 @@ function renderSuggestions() {
     li.append(ICONS.badge(l ? lIcon(l) : x.icon, l ? l.color : '#FF7A2E', 'sm'));
     if (x.learned) li.classList.add('learned');
     const tx = el('div', 'sx'); tx.append(el('b', null, x.p.titulo));
-    const meta = [x.p.fecha ? dayLabel(x.p.fecha) + (x.p.hora ? ' · ' + hora12(x.p.hora) : '') : '', x.p.repetir ? REP[x.p.repetir] : '', x.p.subtareas.length ? x.p.subtareas.length + ' pasos' : '', x.p.prioridad === 2 ? 'urgente' : ''].filter(Boolean).join(' · ');
+    const meta = [x.p.fecha ? dayLabel(x.p.fecha) + (x.p.hora ? ' · ' + hora12(x.p.hora) : '') : '', x.p.repetir || x.p.cada ? repLabel(x.p) : '', x.p.subtareas.length ? x.p.subtareas.length + ' pasos' : '', x.p.prioridad === 2 ? 'urgente' : ''].filter(Boolean).join(' · ');
     tx.append(el('small', null, meta ? meta + ' — ' + x.why : x.why)); li.append(tx);
     const ok = el('button', 'ib sadd'); ok.type = 'button'; ok.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>'; ok.setAttribute('aria-label', 'Agregar ' + x.p.titulo);
     ok.onclick = async () => {
@@ -547,7 +558,7 @@ function renderQuickChips() {
   const chip = (html, s) => { const c = el('span', 'qc'); c.innerHTML = html; c.append(s); box.append(c); };
   if (used) { const c = el('span', 'qc learned'); c.innerHTML = '<svg viewBox="0 0 24 24" class="ico"><path d="M12 3l1.9 4.6L19 9l-4.1 2.6L16 17l-4-2.8L8 17l1.1-5.4L5 9l5.1-1.4z"/></svg>'; c.append('Como siempre'); box.append(c); }
   if (p.fecha) chip(ICON.clock, dayLabel(p.fecha) + (p.hora ? ' · ' + hora12(p.hora) : ''));
-  if (p.repetir) chip(ICON.rep, REP[p.repetir]);
+  if (p.repetir || p.cada) chip(ICON.rep, repLabel(p));
   if (p.prioridad) chip(ICON.flag, p.prioridad === 2 ? 'Urgente' : 'Importante');
   if (p.lista) { const l = listOf(p.lista); chip(ICONS.svg(lIcon(l)), l.nombre); box.lastChild.style.cssText = 'background:' + l.color + ';color:#fff'; }
   if (p.subtareas.length) chip(ICON.steps, p.subtareas.length + (p.subtareas.length === 1 ? ' paso' : ' pasos'));
@@ -574,7 +585,7 @@ async function addFromText(text, origen) {
   const raw = MPParse.parse(cleanSpeech(text), new Date(), S.aj.listas);
   if (!raw.titulo) { $('hint').textContent = 'No entendí qué hay que hacer. Intenta: «mañana a las 8 pagar el arriendo».'; return null; }
   const { p, used } = applyLearned(raw);
-  const body = { titulo: p.titulo.slice(0, 200), fecha: p.fecha, hora: p.hora, repetir: p.repetir, prioridad: p.prioridad, lista: p.lista || defaultList(), notas: (p.notas || '').slice(0, 2000), insistir: p.insistir ?? -1, subtareas: (p.subtareas || []).map((x) => ({ id: '', texto: x.slice(0, 200), hecha: false })) };
+  const body = { titulo: p.titulo.slice(0, 200), fecha: p.fecha, hora: p.hora, repetir: p.repetir, cadaDias: p.cadaDias || 0, dias: p.dias || [], cada: p.cada || 0, desde: p.desde || '', hasta: p.hasta || '', prioridad: p.prioridad, lista: p.lista || defaultList(), notas: (p.notas || '').slice(0, 2000), insistir: p.insistir ?? -1, subtareas: (p.subtareas || []).map((x) => ({ id: '', texto: x.slice(0, 200), hecha: false })) };
   if (!body.fecha && S.tab === 'hoy' && origen !== 'voz') { /* sin fecha: queda en «Sin fecha» */ }
   const t = await api('POST', '/tareas', body);
   upsert(t); noteHist('crea', t); render();
@@ -623,6 +634,8 @@ function openTask(t) {
   $('tkTitulo').value = t?.titulo || $('qText').value.trim();
   $('tkFecha').value = t?.fecha || ''; $('tkHora').value = t?.hora || '';
   $('tkRep').value = t?.repetir || ''; setInsistSelect($('tkIns'), t?.insistir ?? -1);
+  $('tkCadaDias').value = t?.cadaDias || 2; setFormDias(t?.dias?.length ? t.dias : (t?.fecha ? [new Date(t.fecha + 'T00:00').getDay()] : []));
+  setCadaSelect(t?.cada || 0); $('tkDesde').value = t?.desde || '08:00'; $('tkHasta').value = t?.hasta || '22:00'; syncRepUI();
   const sel = $('tkLista'); sel.textContent = '';
   for (const l of S.aj.listas) { const o = el('option', null, l.nombre); o.value = l.id; sel.append(o); }
   sel.value = t?.lista || defaultList() || S.aj.listas[0]?.id || '';
@@ -638,10 +651,38 @@ $('tkNo').onclick = closeTask;
 $('tkSubAdd').onclick = () => { const v = $('tkSubIn').value.trim(); if (!v) return; subs.push({ id: '', texto: v, hecha: false }); $('tkSubIn').value = ''; drawSubs(); $('tkSubIn').focus(); };
 $('tkSubIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('tkSubAdd').click(); } });
 $('tkHora').addEventListener('change', () => { if ($('tkHora').value && !$('tkFecha').value) $('tkFecha').value = today(); });
-$('tkRep').addEventListener('change', () => { if ($('tkRep').value && !$('tkFecha').value) $('tkFecha').value = today(); });
+$('tkRep').addEventListener('change', () => { if ($('tkRep').value && !$('tkFecha').value) $('tkFecha').value = today(); if ($('tkRep').value === 'semanal' && !formDias().length) setFormDias([new Date(($('tkFecha').value || today()) + 'T00:00').getDay()]); syncRepUI(); });
+/* ---- se repite cada X tiempo, en cada X días ---- */
+function formDias() { return [...$('tkDias').querySelectorAll('button.on')].map((b) => Number(b.dataset.d)); }
+function setFormDias(ds) { for (const b of $('tkDias').querySelectorAll('button')) { const on = ds.includes(Number(b.dataset.d)); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } }
+$('tkDias').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; b.classList.toggle('on'); b.setAttribute('aria-pressed', b.classList.contains('on')); if (!formDias().length) { b.classList.add('on'); b.setAttribute('aria-pressed', true); } };
+function setCadaSelect(n) {
+  const sel = $('tkCada'); sel.querySelector('option[data-x]')?.remove();
+  if (n && ![...sel.options].some((o) => Number(o.value) === n)) { const o = el('option', null, cadaLabel(n).replace(/^c/, 'C')); o.value = String(n); o.dataset.x = '1'; sel.insertBefore(o, sel.querySelector('option[value="custom"]')); }
+  sel.value = String(n || 0);
+}
+function cadaValue() { const v = Number($('tkCada').value); return v > 0 ? v : 0; }
+function syncRepUI() {
+  const rep = $('tkRep').value, cada = cadaValue();
+  $('tkCadaDiasF').hidden = rep !== 'dias'; $('tkDiasF').hidden = rep !== 'semanal'; $('tkFranja').hidden = !cada;
+  $('tkCadaNote').textContent = cada ? 'Te aviso ' + cadaLabel(cada) + ' dentro de esa franja' + (rep ? ', ' + (rep === 'dias' ? 'cada ' + ($('tkCadaDias').value || 2) + ' días' : rep === 'semanal' ? 'los días marcados' : REP[rep]) : ', solo ese día') + '. Marcar «hecha» pasa al siguiente turno.' : '';
+}
+$('tkCadaDias').addEventListener('input', syncRepUI);
+$('tkCada').addEventListener('change', async () => {
+  if ($('tkCada').value === 'custom') {
+    const toMin = (x) => { const t = String(x).toLowerCase().replace(',', '.').trim(); const n = parseFloat(t); if (!(n > 0)) return NaN; return Math.round(/h/.test(t) ? n * 60 : n); };
+    const r = await dialog({ title: 'Repetir cada…', text: 'Escribe cada cuánto se repite durante el día: en minutos (20, 45, 90) o en horas («2 h», «1,5 h»). De 1 minuto a 12 horas.', ok: 'Listo', fields: [{ id: 'm', label: 'Cada', placeholder: 'Ej. 45, 2 h' }],
+      submit: async (v) => { const n = toMin(v.m); if (!(n >= 1 && n <= 720)) return 'Escribe un intervalo entre 1 minuto y 12 horas.'; } });
+    setCadaSelect(r ? toMin(r.m) : 0);
+  }
+  if (cadaValue() && !$('tkFecha').value) $('tkFecha').value = today();
+  if (cadaValue() && !$('tkHora').value) $('tkHora').value = $('tkDesde').value || '08:00';
+  syncRepUI();
+});
+for (const id of ['tkDesde', 'tkHasta']) $(id).addEventListener('change', syncRepUI);
 $('taskForm').addEventListener('submit', async (e) => {
   e.preventDefault(); $('tkErr').textContent = '';
-  const body = { titulo: $('tkTitulo').value.trim(), fecha: $('tkFecha').value, hora: $('tkFecha').value ? $('tkHora').value : '', repetir: $('tkRep').value, lista: $('tkLista').value, prioridad: pri, insistir: Number($('tkIns').value), notas: $('tkNotas').value.trim(), subtareas: subs.filter((s) => s.texto.trim()) };
+  const cada = cadaValue(); const body = { titulo: $('tkTitulo').value.trim(), fecha: $('tkFecha').value, hora: $('tkFecha').value ? $('tkHora').value : '', repetir: $('tkRep').value, cadaDias: $('tkRep').value === 'dias' ? Math.max(1, Number($('tkCadaDias').value) || 2) : 0, dias: $('tkRep').value === 'semanal' ? formDias() : [], cada, desde: cada ? $('tkDesde').value || '08:00' : '', hasta: cada ? $('tkHasta').value || '22:00' : '', lista: $('tkLista').value, prioridad: pri, insistir: Number($('tkIns').value), notas: $('tkNotas').value.trim(), subtareas: subs.filter((s) => s.texto.trim()) };
   $('tkOk').disabled = true;
   try {
     const t = editing ? await api('PUT', '/tareas/' + editing.id, body) : await api('POST', '/tareas', body);
@@ -1357,18 +1398,19 @@ fetch(BASE + 'autor.json').then((r) => r.json()).then((a) => {
 }).catch(() => {});
 
 /* ================= versión ================= */
-const loadVersion = () => fetch(CFG.api + '/salud').then((r) => r.json()).then((d) => {
-  const c = String(d.commit || '').slice(0, 7);
-  $('appVer').textContent = 'Versión ' + d.version;
-  $('lgVer').textContent = 'Versión ' + d.version + (c ? ' · ' + c : '');
+// La página (GitHub Pages) y el servidor se publican por separado: se muestran los dos commits.
+const loadVersion = () => fetch(CFG.api + '/salud').then((r) => r.json()).catch(() => ({})).then((d) => {
+  const web = CFG.web || '', srv = String(d.commit || ''), c = (web || srv).slice(0, 7);
+  const ver = d.version || 'local';
+  $('appVer').textContent = 'Versión ' + ver + (c ? ' · ' + c : '');
+  $('lgVer').textContent = 'Versión ' + ver + (c ? ' · ' + c : '');
   const box = $('appCommit'); box.textContent = '';
-  if (c) {
-    box.append('Commit ');
-    const a = el('a', null, c); a.href = 'https://github.com/LucianoMejia/mis-pendientes/commit/' + encodeURIComponent(d.commit); a.target = '_blank'; a.rel = 'noopener';
-    box.append(a);
-    if (d.fecha) box.append(' · compilado el ' + new Date(d.fecha + 'T12:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' }));
-  } else box.textContent = 'Compilación local (sin commit).';
-}).catch(() => {});
+  const link = (sha) => { const a = el('a', null, sha.slice(0, 7)); a.href = 'https://github.com/LucianoMejia/mis-pendientes/commit/' + encodeURIComponent(sha); a.target = '_blank'; a.rel = 'noopener'; return a; };
+  const fmt = (f) => new Date(f + 'T12:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' });
+  if (web) { box.append('App ', link(web)); if (CFG.webFecha) box.append(' · ' + fmt(CFG.webFecha)); }
+  if (srv && srv !== web) { if (web) box.append(el('br')); box.append('Servidor ', link(srv)); if (d.fecha) box.append(' · ' + fmt(d.fecha)); }
+  if (!web && !srv) box.textContent = 'Compilación local (sin commit).';
+});
 
 
 /* ================= arranque ================= */

@@ -16,7 +16,8 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || url.origin !== location.origin) return;
   if (url.pathname.endsWith('/config.json')) return; // la dirección de la API siempre fresca
   e.respondWith(
-    fetch(req).then((res) => {
+    // La página y config.json se piden sin caché HTTP: así una publicación nueva se ve al abrir la app, no 10 minutos después.
+    (req.mode === 'navigate' || /\/(index\.html|config\.json)?$/.test(url.pathname) ? fetch(url.href, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(req)).then((res) => {
       if (res.ok && (SHELL_URLS.includes(url.origin + url.pathname) || url.pathname.includes('/icons/'))) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(req, copy)); }
       return res;
     }).catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || (req.mode === 'navigate' ? caches.match(new URL('index.html', self.registration.scope).href) : Response.error()))),

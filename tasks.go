@@ -34,11 +34,16 @@ type Tarea struct {
 	Titulo      string     `json:"titulo"`
 	Notas       string     `json:"notas"`
 	Lista       string     `json:"lista"`
-	Prioridad   int        `json:"prioridad"` // 0 normal, 1 importante, 2 urgente
-	Fecha       string     `json:"fecha"`     // AAAA-MM-DD o vacío
-	Hora        string     `json:"hora"`      // HH:MM o vacío (todo el día)
-	Repetir     string     `json:"repetir"`   // "", diario, laborables, semanal, mensual, anual
-	Insistir    float64    `json:"insistir"`  // -1 = según ajustes, 0 = no, N = cada N minutos (0,5 = 30 segundos)
+	Prioridad   int        `json:"prioridad"`          // 0 normal, 1 importante, 2 urgente
+	Fecha       string     `json:"fecha"`              // AAAA-MM-DD o vacío
+	Hora        string     `json:"hora"`               // HH:MM o vacío (todo el día)
+	Repetir     string     `json:"repetir"`            // "", diario, laborables, semanal, mensual, anual, dias (cada N días)
+	CadaDias    int        `json:"cadaDias,omitempty"` // con repetir = dias: cada cuántos días (2 = día de por medio)
+	Dias        []int      `json:"dias,omitempty"`     // con repetir = semanal: días de la semana (0 domingo … 6 sábado); vacío = el de la fecha
+	Insistir    float64    `json:"insistir"`           // -1 = según ajustes, 0 = no, N = cada N minutos (0,5 = 30 segundos)
+	Cada        int        `json:"cada,omitempty"`     // se repite cada N minutos dentro del día (0 = no)
+	Desde       string     `json:"desde,omitempty"`    // HH:MM: primera vez del día cuando se repite cada N minutos
+	Hasta       string     `json:"hasta,omitempty"`    // HH:MM: última vez posible del día
 	Subtareas   []Subtarea `json:"subtareas"`
 	Hecha       bool       `json:"hecha"`
 	HechaEn     int64      `json:"hechaEn,omitempty"`
@@ -55,7 +60,7 @@ var (
 	hexColor  = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
 	iconName  = regexp.MustCompile(`^[a-z]{1,20}$`)
 	hhmm      = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
-	repetirOK = map[string]bool{"": true, "diario": true, "laborables": true, "semanal": true, "mensual": true, "anual": true}
+	repetirOK = map[string]bool{"": true, "diario": true, "laborables": true, "semanal": true, "mensual": true, "anual": true, "dias": true}
 )
 
 func defaultListas() []Lista {
@@ -104,7 +109,7 @@ func dueAt(t Tarea, loc *time.Location) (time.Time, bool) {
 }
 
 // nextDate calcula la próxima fecha de una tarea que se repite, siempre después de hoy.
-func nextDate(fecha, rep string, today time.Time) string {
+func nextDate(fecha, rep string, today time.Time, cadaDias int, dias []int) string {
 	d, err := time.Parse("2006-01-02", fecha)
 	if err != nil {
 		d = today
@@ -121,7 +126,16 @@ func nextDate(fecha, rep string, today time.Time) string {
 			}
 			return x
 		case "semanal":
+			if len(dias) > 0 {
+				for k := 1; k <= 7; k++ {
+					if y := x.AddDate(0, 0, k); hasDay(dias, y.Weekday()) {
+						return y
+					}
+				}
+			}
 			return x.AddDate(0, 0, 7)
+		case "dias":
+			return x.AddDate(0, 0, max(1, cadaDias))
 		case "mensual":
 			y, m, _ := x.Date()
 			first := time.Date(y, m+time.Month(n), 1, 0, 0, 0, 0, time.UTC)
@@ -216,6 +230,92 @@ func validTarea(b map[string]json.RawMessage, base *Tarea) (Tarea, string) {
 		}
 		t.Repetir = rep
 	}
+	if v, ok := bNum(b, "cadaDias"); ok {
+		if v < 0 || v > 365 {
+			return t, "Cada cuántos días: de 1 a 365."
+		}
+		t.CadaDias = int(v + 0.5)
+	}
+	if raw, ok := b["dias"]; ok {
+		var ds []int
+		if string(raw) != "null" && (json.Unmarshal(raw, &ds) != nil || len(ds) > 7) {
+			return t, "Días de la semana inválidos."
+		}
+		seen, clean := map[int]bool{}, []int{}
+		for _, d := range ds {
+			if d < 0 || d > 6 {
+				return t, "Días de la semana inválidos."
+			}
+			if !seen[d] {
+				seen[d] = true
+				clean = append(clean, d)
+			}
+		}
+		sort.Ints(clean)
+		t.Dias = clean
+	}
+	if t.Repetir == "dias" && t.CadaDias < 1 {
+		return t, "Di cada cuántos días se repite."
+	}
+	if t.Repetir == "dias" && t.CadaDias == 1 {
+		t.Repetir = "diario"
+	}
+	if t.Repetir != "dias" {
+		t.CadaDias = 0
+	}
+	if t.Repetir != "semanal" {
+		t.Dias = nil
+	}
+	if t.Repetir == "semanal" && len(t.Dias) > 0 && t.Fecha != "" {
+		// La primera fecha cae en uno de los días elegidos.
+		if d, err := time.Parse("2006-01-02", t.Fecha); err == nil {
+			for k := 0; k < 7 && !hasDay(t.Dias, d.Weekday()); k++ {
+				d = d.AddDate(0, 0, 1)
+			}
+			t.Fecha = d.Format("2006-01-02")
+		}
+	}
+	if v, ok := bNum(b, "cada"); ok {
+		if v != 0 && (v < 1 || v > 720) {
+			return t, "Intervalo de repetición inválido (de 1 minuto a 12 horas)."
+		}
+		t.Cada = int(v + 0.5)
+	}
+	for _, k := range []string{"desde", "hasta"} {
+		if _, ok := b[k]; ok {
+			h := bStr(b, k)
+			if h != "" && !hhmm.MatchString(h) {
+				return t, "Hora inválida."
+			}
+			if k == "desde" {
+				t.Desde = h
+			} else {
+				t.Hasta = h
+			}
+		}
+	}
+	if t.Cada == 0 {
+		t.Desde, t.Hasta = "", ""
+	} else {
+		if t.Desde == "" {
+			t.Desde = "08:00"
+			if t.Hora != "" && t.Hora < t.Desde {
+				t.Desde = t.Hora
+			}
+		}
+		if t.Hasta == "" {
+			t.Hasta = "22:00"
+		}
+		if t.Hasta < t.Desde {
+			return t, "La hora final tiene que ser después de la inicial."
+		}
+		if t.Fecha == "" {
+			return t, "Para repetir, la tarea necesita una fecha."
+		}
+		if t.Hora == "" {
+			t.Hora = t.Desde
+		}
+	}
 	if t.Repetir != "" && t.Fecha == "" {
 		return t, "Para repetir, la tarea necesita una fecha."
 	}
@@ -268,6 +368,7 @@ func (a *App) taskRoutes(api *http.ServeMux) {
 			jsonErr(w, 400, msg)
 			return
 		}
+		a.snapSlot(au.User, &t)
 		t.ID, t.Creado, t.Actualizado = uuid4(), nowMs(), nowMs()
 		if t.Lista == "" {
 			t.Lista = ajustesOut(au.User.Ajustes).Listas[0].ID
@@ -293,6 +394,9 @@ func (a *App) taskRoutes(api *http.ServeMux) {
 				return false
 			}
 			nt.Actualizado = nowMs()
+			if nt.Cada != t.Cada || nt.Desde != t.Desde || nt.Hasta != t.Hasta || nt.Fecha != t.Fecha || nt.Hora != t.Hora || nt.Repetir != t.Repetir || nt.CadaDias != t.CadaDias {
+				a.snapSlot(au.User, &nt)
+			}
 			*t = nt
 			return true
 		})
@@ -422,8 +526,23 @@ func (a *App) complete(u User, id string, hecha bool) (Tarea, bool) {
 		}
 		t.HechaEn = nowMs()
 		t.Veces++
+		if t.Cada > 0 && t.Fecha != "" {
+			after := now
+			if due, ok := dueAt(*t, now.Location()); ok && due.After(after) {
+				after = due
+			}
+			if f, h, ok := nextSlot(*t, after, now.Location()); ok {
+				t.Fecha, t.Hora, t.Hecha = f, h, false
+				for i := range t.Subtareas {
+					t.Subtareas[i].Hecha = false
+				}
+				return true
+			}
+			t.Hecha = true
+			return true
+		}
 		if t.Repetir != "" && t.Fecha != "" {
-			t.Fecha = nextDate(t.Fecha, t.Repetir, now)
+			t.Fecha = nextDate(t.Fecha, t.Repetir, now, t.CadaDias, t.Dias)
 			t.Hecha = false
 			for i := range t.Subtareas {
 				t.Subtareas[i].Hecha = false
@@ -521,6 +640,9 @@ func quiet(aj Ajustes, h int) bool {
 
 func (a *App) reminderTick() {
 	for _, u := range a.store.ListUsers() {
+		if u.Activo {
+			a.rollIntervals(u, a.userNow(u))
+		}
 		if !u.Activo || len(a.store.UserPush(u.ID)) == 0 {
 			continue
 		}
@@ -656,4 +778,121 @@ func (a *App) migrateInsist() {
 		}
 	}
 	a.store.SetConfig("mig_insist_1min", "1")
+}
+
+// dayAllowed dice si una tarea que se repite cae ese día (anchor es su fecha actual).
+func hasDay(dias []int, w time.Weekday) bool {
+	for _, d := range dias {
+		if d == int(w) {
+			return true
+		}
+	}
+	return false
+}
+
+func dayAllowed(t Tarea, day, anchor time.Time) bool {
+	switch t.Repetir {
+	case "diario":
+		return true
+	case "laborables":
+		return day.Weekday() != time.Saturday && day.Weekday() != time.Sunday
+	case "semanal":
+		if len(t.Dias) > 0 {
+			return hasDay(t.Dias, day.Weekday())
+		}
+		return day.Weekday() == anchor.Weekday()
+	case "dias":
+		n := max(1, t.CadaDias)
+		diff := int(day.Sub(anchor).Hours()/24 + 0.5)
+		return diff >= 0 && diff%n == 0
+	case "mensual":
+		last := time.Date(day.Year(), day.Month()+1, 0, 0, 0, 0, 0, day.Location()).Day()
+		return day.Day() == min(anchor.Day(), last)
+	case "anual":
+		return day.Month() == anchor.Month() && day.Day() == anchor.Day()
+	}
+	return day.Format("2006-01-02") == anchor.Format("2006-01-02") // sin repetir días: solo ese día
+}
+
+// nextSlot busca la próxima vez de una tarea «cada N minutos» estrictamente después de after.
+// Devuelve false si ya no quedan (por ejemplo, era solo por hoy y pasó la hora final).
+func nextSlot(t Tarea, after time.Time, loc *time.Location) (fecha, hora string, ok bool) {
+	if t.Cada <= 0 || t.Fecha == "" {
+		return "", "", false
+	}
+	anchor, err := time.ParseInLocation("2006-01-02", t.Fecha, loc)
+	if err != nil {
+		return "", "", false
+	}
+	parse := func(h string, def int) int {
+		if x, err := time.Parse("15:04", h); err == nil {
+			return x.Hour()*60 + x.Minute()
+		}
+		return def
+	}
+	from, to := parse(t.Desde, 8*60), parse(t.Hasta, 22*60)
+	a := after.In(loc)
+	day := time.Date(a.Year(), a.Month(), a.Day(), 0, 0, 0, 0, loc)
+	if day.Before(anchor) {
+		day = anchor
+	}
+	for i := 0; i < 800; i++ {
+		d := day.AddDate(0, 0, i)
+		if t.Repetir == "" && d.After(anchor) {
+			return "", "", false
+		}
+		if !dayAllowed(t, d, anchor) {
+			continue
+		}
+		for m := from; m <= to; m += t.Cada {
+			at := time.Date(d.Year(), d.Month(), d.Day(), m/60, m%60, 0, 0, loc)
+			if at.After(a) {
+				return at.Format("2006-01-02"), at.Format("15:04"), true
+			}
+		}
+	}
+	return "", "", false
+}
+
+// rollIntervals pasa al siguiente turno las tareas «cada N minutos» cuyo turno ya pasó sin marcarlas,
+// para que el aviso siguiente llegue a su hora en vez de insistir sobre uno viejo.
+func (a *App) rollIntervals(u User, now time.Time) {
+	loc := now.Location()
+	for _, t := range a.store.ListTareas(u.ID, false) {
+		if t.Hecha || t.Cada <= 0 {
+			continue
+		}
+		due, ok := dueAt(t, loc)
+		if !ok || now.Before(due.Add(time.Duration(t.Cada)*time.Minute)) || (t.Pospuesta > 0 && now.Before(time.UnixMilli(t.Pospuesta))) {
+			continue
+		}
+		f, h, ok := nextSlot(t, now, loc)
+		a.store.UpdateTarea(u.ID, t.ID, false, func(x *Tarea) bool {
+			x.Avisado, x.Avisos, x.Pospuesta = 0, 0, 0
+			if ok {
+				x.Fecha, x.Hora = f, h
+			} else {
+				x.Hecha, x.HechaEn = true, nowMs()
+			}
+			return true
+		})
+	}
+}
+
+// snapSlot deja la hora de una tarea «cada N minutos» en su primer turno válido desde ahora
+// (o desde el día elegido, si es más adelante): dentro de la franja y en un día que toca.
+func (a *App) snapSlot(u User, t *Tarea) {
+	if t.Cada <= 0 || t.Fecha == "" || t.Hecha {
+		return
+	}
+	now := a.userNow(u)
+	loc := now.Location()
+	after := now
+	if d, err := time.ParseInLocation("2006-01-02", t.Fecha, loc); err == nil && d.After(now) {
+		after = d.Add(-time.Second)
+	}
+	if f, h, ok := nextSlot(*t, after, loc); ok {
+		t.Fecha, t.Hora = f, h
+		t.Avisado, t.Avisos, t.Pospuesta = 0, 0, 0
+	}
 }

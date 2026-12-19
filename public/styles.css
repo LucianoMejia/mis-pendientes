@@ -558,3 +558,11 @@ details.tips p{margin:6px 0}
 .alarm .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:20px;justify-content:stretch}
 .alarm .acts .btn{width:100%;margin:0}
 .alarm .acts #alDone{grid-column:1/-1;height:46px;font-size:15px;font-weight:600}
+
+.daypick{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:6px}
+.daypick button{height:38px;border-radius:var(--radius-sm);background:var(--fill);color:var(--ink-soft);font:600 13px/1 var(--font-ui);transition:background-color 160ms var(--ease-out),color 160ms var(--ease-out),transform 160ms var(--ease-out)}
+.daypick button.on{background:var(--accent);color:#fff}
+.daypick button:active{transform:scale(.95)}
+.franja{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px}
+.franja label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--ink-soft)}
+#tkCadaNote{margin:6px 0 0}

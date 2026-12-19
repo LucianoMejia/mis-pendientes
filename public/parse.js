@@ -28,7 +28,7 @@
       s = s.slice(0, m.index) + ' '.repeat(m[0].length) + s.slice(m.index + m[0].length);
       return true;
     };
-    const out = { fecha: '', hora: '', repetir: '', prioridad: 0, lista: '', notas: '', subtareas: [], insistir: -1 };
+    const out = { fecha: '', hora: '', repetir: '', prioridad: 0, lista: '', notas: '', subtareas: [], insistir: -1, cada: 0, desde: '', hasta: '', cadaDias: 0, dias: [] };
     let date = null, hour = null, minute = 0, ampm = '', partDefault = null, pendingEl = false, yearHint = 0;
 
     // Frases para empezar que no son parte de la tarea.
@@ -61,14 +61,20 @@
     take(/[,;]?\s*(?:y\s+)?\b(?:no insistas|no me insistas|sin insistir|sin insistencia|avisame una sola vez|solo una vez|una sola vez)\b/, () => { out.insistir = 0; });
     const IN = '(\\d{1,4}|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|quince|veinte|treinta|cuarenta|cincuenta|media)';
     const toMin = (n, unit, half) => { let v = n === 'media' ? 0.5 : (/^\d+$/.test(n) ? Number(n) : NUM[n] ?? NaN); if (half) v += 0.5; if (/^h/.test(unit || '')) v *= 60; if (/^s/.test(unit || '')) v /= 60; return Math.round(v * 2) / 2; };
-    take(new RegExp('[,;]?\\s*(?:y\\s+)?\\b(?:que\\s+)?(?:me\\s+)?(?:insist\\w*|insiste\\w*|avis\\w*|recuerd\\w*|record\\w*|repit\\w*|repet\\w*|suen\\w*|vuelve a avisar\\w*|molest\\w*)(?:\\s+(?:me|el aviso|la alarma))?\\s+cada\\s+' + IN + '\\s*(?:y media\\s*)?(minutos?|mins?|horas?|hrs?|segundos?|segs?|s)?\\b'), (m) => {
+    // «repítela cada 30 minutos», «que se repita cada hora»: una tarea que vuelve cada N minutos (5 min o más).
+    take(new RegExp('[,;]?\\s*(?:y\\s+)?\\b(?:que\\s+)?(?:se\\s+)?(?:repit\\w*|repet\\w*)\\s+cada\\s+(?:' + IN + '\\s*)?(?:y media\\s*)?(minutos?|mins?|horas?|hrs?)(?:\\s+y media)?\\b'), (m) => {
+      const v = toMin(m[1] || 'un', m[2], /y media/.test(m[0])); if (!(v >= 5 && v <= 720)) return false; out.cada = Math.round(v);
+    });
+    take(new RegExp('[,;]?\\s*(?:y\\s+)?\\b(?:que\\s+)?(?:me\\s+)?(?:insist\\w*|insiste\\w*|avis\\w*|recuerd\\w*|record\\w*|suen\\w*|vuelve a avisar\\w*|molest\\w*)(?:\\s+(?:me|el aviso|la alarma))?\\s+cada\\s+' + IN + '\\s*(?:y media\\s*)?(minutos?|mins?|horas?|hrs?|segundos?|segs?|s)?\\b'), (m) => {
       const v = toMin(m[1], m[2] || (m[1] === 'media' ? 'hora' : 'min'), /y media/.test(m[0]));
       if (!(v >= 0.5 && v <= 1440)) return false; out.insistir = v;
     });
-    // «tomar agua cada 2 horas»: avisa desde ya y repite con ese intervalo hasta que la marques.
+    // «tomar agua cada 2 horas»: se repite con ese intervalo durante el día.
     let everyOnly = 0;
-    take(new RegExp('[,;]?\\s*\\bcada\\s+' + IN + '\\s*(?:y media\\s*)?(minutos?|mins?|horas?|hrs?|segundos?|segs?)\\b'), (m) => {
-      const v = toMin(m[1], m[2], /y media/.test(m[0])); if (!(v >= 0.5 && v <= 1440)) return false; out.insistir = v; everyOnly = v;
+    take(new RegExp('[,;]?\\s*\\bcada\\s+(?:' + IN + '\\s*)?(?:y media\\s*)?(minutos?|mins?|horas?|hrs?|segundos?|segs?)(?:\\s+y media)?\\b'), (m) => {
+      const v = toMin(m[1] || 'un', m[2], /y media/.test(m[0])); if (!(v >= 0.5 && v <= 1440)) return false;
+      // 5 minutos o más: se repite cada N minutos (cada vez es un aviso nuevo). Menos: insiste hasta que la marques.
+      if (v >= 5 && v <= 720) out.cada = Math.round(v); else { out.insistir = v; everyOnly = v; }
     });
 
     // Prioridad.
@@ -89,6 +95,21 @@
     take(/\b(?:todos los dias|cada dia|diariamente|a diario)\b/, () => { out.repetir = 'diario'; });
     take(/\b(?:todas las|cada) (noches?|mananas?|tardes?|madrugadas?)\b/, (m) => { out.repetir = 'diario'; partDefault = { noche: 20, manana: 7, tarde: 15, madrugada: 5 }[m[1].replace(/s$/, '')]; });
     take(/\b(?:entre semana|de lunes a viernes|los dias (?:habiles|laborables)|dias habiles)\b/, () => { out.repetir = 'laborables'; });
+    // Cada N días: «cada 3 días», «día de por medio», «cada tercer día», «cada 2 semanas».
+    const NDIAS = { un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, quince: 15, veinte: 20, treinta: 30 };
+    const setDays = (n) => { if (!(n >= 1 && n <= 365)) return false; if (n === 1) out.repetir = 'diario'; else if (n === 7) out.repetir = 'semanal'; else { out.repetir = 'dias'; out.cadaDias = n; } };
+    take(/\b(?:dia (?:de )?por medio|un dia si y (?:un dia |otro )?no|interdiario|dias alternos|cada otro dia|cada segundo dia)\b/, () => setDays(2));
+    take(/\bcada (tercer|cuarto|quinto|sexto|septimo) dia\b/, (m) => setDays({ tercer: 3, cuarto: 4, quinto: 5, sexto: 6, septimo: 7 }[m[1]]));
+    take(/\bcada (\d{1,3}|un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|quince|veinte|treinta) (dias?|semanas?)\b/, (m) => { const n = /^\d+$/.test(m[1]) ? Number(m[1]) : NDIAS[m[1]]; return setDays(/^s/.test(m[2]) ? n * 7 : n); });
+    // Varios días de la semana: «los lunes, miércoles y viernes», «todos los martes y jueves».
+    const WDS = '(lunes|martes|miercoles|jueves|viernes|sabados?|domingos?)';
+    take(new RegExp('\\b(?:todos los |cada |los )?' + WDS + '((?:\\s*,\\s*|\\s+y\\s+|\\s+)(?:los\\s+)?' + WDS + ')+\\b'), (m) => {
+      const ds = [...m[0].matchAll(/lunes|martes|miercoles|jueves|viernes|sabado|domingo/g)].map((x) => DIAS[x[0]]);
+      const uniq = [...new Set(ds)].sort((a, b) => a - b); if (uniq.length < 2) return false;
+      if (uniq.join() === '1,2,3,4,5') { out.repetir = 'laborables'; } else { out.repetir = 'semanal'; out.dias = uniq; }
+      let d = new Date(now); for (let i = 0; i < 7 && !uniq.includes(d.getDay()); i++) d = addDays(d, 1);
+      date = d;
+    });
     take(/\b(?:todos los|cada) (lunes|martes|miercoles|jueves|viernes|sabados?|domingos?)\b/, (m) => {
       out.repetir = 'semanal';
       const wd = DIAS[m[1].replace(/(sabado|domingo)s$/, '$1')];
@@ -196,6 +217,24 @@
       date = d;
     });
 
+    // Franja del día para lo que se repite cada N minutos: «de 8 a 6», «desde las 9 hasta las 5 de la tarde», «entre las 8 y las 10 de la noche».
+    if (out.cada) {
+      const H = '(\\d{1,2}|' + Object.keys(NUM).join('|') + ')(?::(\\d{2}))?\\s*(am|pm|a\\.?\\s?m\\.?|p\\.?\\s?m\\.?|de la manana|de la tarde|de la noche)?';
+      const hv = (n, mm, suf) => { let h = /^\d+$/.test(n) ? Number(n) : NUM[n]; if (h == null || h > 23) return null; if (suf && /p|tarde|noche/.test(suf) && h < 12) h += 12; if (suf && /a|manana/.test(suf) && !/p|tarde|noche/.test(suf) && h === 12) h = 0; return [h, mm ? Number(mm) : 0, !!suf]; };
+      const fmt = ([h, mm]) => String(h).padStart(2, '0') + ':' + String(mm).padStart(2, '0');
+      const got = take(new RegExp('\\b(?:desde|de|entre)\\s+(?:las?\\s+)?' + H + '\\s+(?:hasta|a|y)\\s+(?:las?\\s+)?' + H + '\\b'), (m) => {
+        const a = hv(m[1], m[2], m[3]), b = hv(m[4], m[5], m[6]); if (!a || !b) return false;
+        if (!a[2] && a[0] < 6) a[0] += 12;
+        if (!b[2] && b[0] * 60 + b[1] <= a[0] * 60 + a[1] && b[0] < 12) b[0] += 12;
+        if (b[0] * 60 + b[1] <= a[0] * 60 + a[1]) return false;
+        out.desde = fmt(a); out.hasta = fmt(b);
+      });
+      if (!got) {
+        take(new RegExp('\\b(?:a partir de|desde)\\s+(?:las?\\s+)?' + H + '\\b'), (m) => { const a = hv(m[1], m[2], m[3]); if (!a) return false; if (!a[2] && a[0] < 6) a[0] += 12; out.desde = fmt(a); });
+        take(new RegExp('\\bhasta\\s+(?:las?\\s+)?' + H + '\\b'), (m) => { const b = hv(m[1], m[2], m[3]); if (!b) return false; if (!b[2] && b[0] < 8) b[0] += 12; out.hasta = fmt(b); });
+      }
+    }
+
     // Hora.
     take(/\b(?:al |a )?(mediodia|medio dia|medianoche)\b/, (m) => { hour = m[1] === 'medianoche' ? 0 : 12; minute = 0; ampm = '24'; });
     take(new RegExp('\\b(?:a las?|a eso de las?|tipo|sobre las?|para las?)\\s+(\\d{1,2})(?::(\\d{2})|\\s+y\\s+' + NW + '|\\s+y\\s+cuarto|\\s+menos\\s+cuarto)?\\s*(am|a\\.?\\s?m\\.?|pm|p\\.?\\s?m\\.?|de la manana|de la tarde|de la noche|de la madrugada|en la manana|en la tarde|en la noche|por la manana|por la tarde|por la noche)?'), (m) => {
@@ -250,6 +289,30 @@
     if (out.repetir && !date) date = new Date(now);
     if (out.repetir === 'laborables' && date) while (date.getDay() === 0 || date.getDay() === 6) date = addDays(date, 1);
     if (date) out.fecha = ymd(date);
+    if (out.repetir && !out.cada && out.fecha && out.hora && new Date(out.fecha + 'T' + out.hora) <= now) {
+      // La primera vez ya pasó hoy: la siguiente según cómo se repite.
+      let d = new Date(out.fecha + 'T00:00');
+      const step = () => { if (out.repetir === 'dias') return addDays(d, out.cadaDias); if (out.repetir === 'semanal' && !out.dias.length) return addDays(d, 7); if (out.repetir === 'mensual') return new Date(d.getFullYear(), d.getMonth() + 1, d.getDate()); if (out.repetir === 'anual') return new Date(d.getFullYear() + 1, d.getMonth(), d.getDate()); return addDays(d, 1); };
+      for (let i = 0; i < 8; i++) { d = step(); if ((out.repetir !== 'laborables' || (d.getDay() % 6 !== 0)) && (!out.dias.length || out.dias.includes(d.getDay()))) break; }
+      out.fecha = ymd(d);
+    }
+    if (out.cada) {
+      // Primera vez: el próximo turno desde ahora dentro de la franja (o el primero del día elegido).
+      // Sin franja ni días: empieza ya (próximos 5 minutos) y sigue hasta la noche.
+      if (!out.desde && !out.hora && !out.repetir && !out.fecha) { const n = new Date(now.getTime() + 60000); const m5 = Math.ceil((n.getHours() * 60 + n.getMinutes()) / 5) * 5; if (m5 < 23 * 60 + 55) { out.desde = pad(Math.floor(m5 / 60)) + ':' + pad(m5 % 60); out.hasta = '23:59'; } }
+      if (!out.desde) out.desde = out.hora && out.hora < '22:00' ? out.hora : '08:00';
+      if (!out.hasta) out.hasta = out.desde < '22:00' ? '22:00' : '23:59';
+      const toM = (h) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3));
+      const from = toM(out.desde), to = toM(out.hasta);
+      let d = out.fecha ? new Date(out.fecha + 'T00:00') : new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const ok = (x) => (out.repetir !== 'laborables' || (x.getDay() !== 0 && x.getDay() !== 6)) && (!out.dias.length || out.dias.includes(x.getDay())) && (out.repetir !== 'semanal' || out.dias.length || !out.fecha || x.getDay() === new Date(out.fecha + 'T00:00').getDay());
+      let slot = null;
+      for (let i = 0; i < 8 && !slot; i++, d = addDays(d, 1)) {
+        if (!ok(d)) continue;
+        for (let m = from; m <= to; m += out.cada) { const at = new Date(d.getFullYear(), d.getMonth(), d.getDate(), Math.floor(m / 60), m % 60); if (at > now) { slot = at; break; } }
+      }
+      if (slot) { out.fecha = ymd(slot); out.hora = pad(slot.getHours()) + ':' + pad(slot.getMinutes()); }
+    }
 
     // Título: lo que quedó, con la escritura original.
     let title = '';

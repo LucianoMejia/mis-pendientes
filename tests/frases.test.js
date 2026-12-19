@@ -34,7 +34,22 @@ const C = [ // [frase, esperado parcial]
  ['dentro de 3 días devolver el libro',{t:'Devolver el libro',f:'2026-12-21'}],
  ['el viernes que viene cita con el dentista a las 4',{t:'Cita con el dentista',f:'2026-12-25',h:'16:00'}],
  ['recuérdame en 2 horas revisar el horno',{t:'Revisar el horno',h:'21:40'}],
- ['tomar agua cada 30 minutos',{t:'Tomar agua',i:30}],
+ ['tomar agua cada 30 minutos',{t:'Tomar agua',c:30,h:'19:45',hh:'23:59'}],
+ ['tomar agua cada 30 minutos todos los días',{t:'Tomar agua',c:30,rep:'diario',h:'20:00',dd:'08:00',hh:'22:00'}],
+ ['estirar cada hora de 8 a 6 de lunes a viernes',{t:'Estirar',c:60,rep:'laborables',f:'2026-12-21',h:'08:00',dd:'08:00',hh:'18:00'}],
+ ['caminar cada hora y media todos los días desde las 7',{t:'Caminar',c:90,rep:'diario',dd:'07:00',f:'2026-12-18',h:'20:30'}],
+ ['revisar el correo cada 2 horas desde las 9 hasta las 5 de la tarde',{t:'Revisar el correo',c:120,dd:'09:00',hh:'17:00',f:'2026-12-19',h:'09:00'}],
+ ['cada media hora revisar el arroz',{t:'Revisar el arroz',c:30}],
+ ['regar las matas todos los lunes cada 3 horas de 6 a 12',{t:'Regar las matas',rep:'semanal',c:180,f:'2026-12-21',h:'06:00',hh:'12:00'}],
+ ['que me insista cada 3 minutos llamar a mamá',{t:'Llamar a mamá',i:3,c:0}],
+ ['tomar agua cada 30 minutos cada 2 días',{t:'Tomar agua',c:30,rep:'dias',cd:2,f:'2026-12-18',h:'20:00'}],
+ ['tomar la pastilla cada 8 horas día de por medio',{t:'Tomar la pastilla',c:480,rep:'dias',cd:2}],
+ ['estirar cada 2 horas los lunes, miércoles y viernes de 8 a 6',{t:'Estirar',c:120,rep:'semanal',ds:'1,3,5',f:'2026-12-21',h:'08:00',hh:'18:00'}],
+ ['regar las matas cada 3 días a las 7 de la mañana',{t:'Regar las matas',rep:'dias',cd:3,f:'2026-12-19',h:'07:00'}],
+ ['ir al gym los martes y jueves a las 6 de la tarde',{t:'Ir al gym',rep:'semanal',ds:'2,4',f:'2026-12-22',h:'18:00'}],
+ ['sacar la basura los lunes miércoles y viernes a las 7 de la noche',{t:'Sacar la basura',rep:'semanal',ds:'1,3,5',f:'2026-12-21',h:'19:00'}],
+ ['limpiar el baño cada 2 semanas',{t:'Limpiar el baño',rep:'dias',cd:14}],
+ ['revisar el correo cada hora cada tercer día de 9 a 5',{t:'Revisar el correo',c:60,rep:'dias',cd:3,dd:'09:00',hh:'17:00'}],
  ['mañana a primera hora llamar al cliente',{t:'Llamar al cliente',f:'2026-12-19',h:'08:00'}],
  ['antes de dormir apagar las luces',{t:'Apagar las luces',h:'22:00'}],
  ['ir al médico pasado mañana a las 11',{t:'Ir al médico',f:'2026-12-20',h:'11:00'}],
@@ -72,7 +87,7 @@ const C = [ // [frase, esperado parcial]
 let ok = 0;
 for (const [s, e] of C) {
   const r = parse(cleanSpeech(s), now, L);
-  const got = { t: r.titulo, f: r.fecha, h: r.hora, rep: r.repetir, p: r.prioridad, l: r.lista, i: r.insistir };
+  const got = { t: r.titulo, f: r.fecha, h: r.hora, rep: r.repetir, p: r.prioridad, l: r.lista, i: r.insistir, c: r.cada, dd: r.desde, hh: r.hasta, cd: r.cadaDias, ds: r.dias.join() };
   const bad = Object.entries(e).filter(([k, v]) => got[k] !== v);
   if (!bad.length) ok++; else console.log('✗', s, '\n   esperaba', JSON.stringify(e), '\n   obtuvo  ', JSON.stringify(got));
 }
