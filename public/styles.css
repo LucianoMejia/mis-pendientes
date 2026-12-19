@@ -439,7 +439,7 @@ details.closed .btn{margin-top:6px}
 .alarm .bell{width:64px;height:64px;margin:0 auto 12px;border-radius:50%;display:grid;place-items:center;background:var(--accent-fill);color:var(--accent-text);animation:ring 1.2s var(--ease-in-out) infinite}
 .alarm .bell svg{width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .alarm h3{font:700 22px/1.25 var(--font-display);margin:0 0 4px;overflow-wrap:anywhere}
-.acts.col{display:grid;gap:8px;margin-top:16px}
+.acts.col{display:grid;gap:8px;margin-top:16px;justify-content:stretch}
 .acts.col .btn{height:46px;width:100%}
 @keyframes ring{0%,60%,100%{transform:rotate(0)}10%{transform:rotate(14deg)}20%{transform:rotate(-12deg)}30%{transform:rotate(9deg)}40%{transform:rotate(-6deg)}}
 .modal.ans{max-height:min(80vh,640px);display:flex;flex-direction:column}
@@ -555,3 +555,6 @@ details.tips p{margin:6px 0}
 @media (hover:hover) and (pointer:fine){.qauto .auto:hover{background:var(--fill-strong)}}
 .qc.learned{background:linear-gradient(90deg,#FF9F0A,#FF375F);color:#fff}
 .sug.learned .sx small::before{content:"Aprendido · ";font-weight:600;color:#FF7A2E}
+.alarm .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:20px;justify-content:stretch}
+.alarm .acts .btn{width:100%;margin:0}
+.alarm .acts #alDone{grid-column:1/-1;height:46px;font-size:15px;font-weight:600}
