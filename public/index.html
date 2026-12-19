@@ -83,6 +83,7 @@
     <button type="button" class="ib mic" id="mic" aria-label="Dictar por voz" title="Dictar por voz" hidden><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/></svg></button>
     <button class="btn primary" id="qAdd" aria-label="Agregar"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Agregar</span></button>
   </div>
+  <div class="qauto" id="qAuto" hidden></div>
   <div class="qchips" id="qChips"></div>
   <p class="note hint idle" id="hint" aria-live="polite">Escribe o dicta: «mañana a las 8 pagar el arriendo», «en 20 minutos sacar la ropa», «todos los lunes a las 7 gimnasio».</p>
 </form>
@@ -161,6 +162,12 @@
     <h2>Mis listas</h2>
     <ul class="list lists" id="listsEd"></ul>
     <button class="btn small" id="addList" type="button"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Nueva lista</button>
+  </div>
+  <div class="card">
+    <h2>Inteligencia</h2>
+    <div class="opt"><div><b>Aprender de mis tareas</b><span class="note" id="learnNote">Aún está aprendiendo.</span></div><label class="switch"><input type="checkbox" id="learnSw" checked aria-label="Aprender de mis tareas"><span class="slider"></span></label></div>
+    <p class="note mt">Una red neuronal pequeña aprende, solo en este equipo, a qué hora, qué días y cada cuánto haces cada cosa. Con eso te sugiere tareas antes de que se te olviden y completa sola la lista, la hora, los pasos y la insistencia de lo que sueles hacer.</p>
+    <button class="btn danger small" id="learnReset" type="button">Borrar lo aprendido</button>
   </div>
   <div class="card">
     <h2>App y voz</h2>
@@ -304,6 +311,7 @@
 
 <script src="/parse.js" defer></script>
 <script src="/icons.js" defer></script>
+<script src="/learn.js" defer></script>
 <script src="/app.js" defer></script>
 </body>
 </html>

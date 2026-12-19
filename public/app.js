@@ -211,6 +211,39 @@ async function boot(fresh) {
 async function loadTasks() {
   try { S.tasks = await api('GET', '/tareas'); } catch {}
   render();
+  if (!S.histLoaded) loadHist();
+}
+/* ================= aprendizaje ================= */
+// El historial se baja una vez y la red se entrena en este equipo; nada sale del navegador.
+const learnOn = () => { try { return localStorage.getItem('mp_learn') !== '0'; } catch { return true; } };
+async function loadHist() {
+  S.histLoaded = true;
+  try { S.hist = await api('GET', '/historial'); } catch { S.hist = []; }
+  LEARN.load(S.hist); render(); renderLearnInfo();
+}
+function noteHist(tipo, t) {
+  if (!S.hist) return;
+  const d = new Date();
+  S.hist.push({ tipo, titulo: t.titulo, lista: t.lista, fecha: t.fecha, hora: t.hora, repetir: t.repetir, prioridad: t.prioridad, insistir: t.insistir, pasos: (t.subtareas || []).map((x) => x.texto), t: d.getTime(), d: d.getDay(), h: d.getHours(), dm: d.getDate() });
+  clearTimeout(noteHist.t); noteHist.t = setTimeout(() => { LEARN.load(S.hist); renderLearnInfo(); }, 400);
+}
+// Completa lo que no dijiste con lo que sueles hacer (lista, hora, pasos, prioridad, insistencia).
+function applyLearned(p) {
+  if (!learnOn() || !p.titulo) return { p, used: null };
+  const d = LEARN.defaults(p.titulo); if (!d) return { p, used: null };
+  const q = { ...p }, used = [];
+  if (!q.lista && d.lista && listOf(d.lista).id === d.lista) { q.lista = d.lista; used.push('lista'); }
+  if (!q.fecha && !q.hora && d.fecha) { q.fecha = d.fecha; q.hora = d.hora; used.push('hora'); }
+  if (!q.repetir && d.repetir && q.fecha) { q.repetir = d.repetir; used.push('repetición'); }
+  if (!q.prioridad && d.prioridad) { q.prioridad = d.prioridad; used.push('prioridad'); }
+  if ((q.insistir == null || q.insistir === -1) && d.insistir != null) { q.insistir = d.insistir; used.push('insistencia'); }
+  if (!(q.subtareas || []).length && d.subtareas?.length) { q.subtareas = d.subtareas; used.push('pasos'); }
+  return { p: q, used: used.length ? used : null };
+}
+function renderLearnInfo() {
+  const n = (LEARN.templates || []).filter((t) => t.n >= 2).length;
+  if ($('learnNote')) $('learnNote').textContent = !learnOn() ? 'Apagado.' : n ? 'Conoce ' + n + (n === 1 ? ' costumbre tuya' : ' costumbres tuyas') + (LEARN.trained ? ' y ya entrenó su red con ' + LEARN.samples + ' ejemplos.' : '. Necesita un poco más de uso para entrenar la red.') : 'Aún está aprendiendo: entre más tareas crees y completes, mejores ideas te dará.';
+  if ($('learnSw')) $('learnSw').checked = learnOn();
 }
 const upsert = (t) => { const i = S.tasks.findIndex((x) => x.id === t.id); if (i >= 0) S.tasks[i] = t; else S.tasks.push(t); };
 
@@ -371,6 +404,14 @@ function renderSuggestions() {
     .filter((x) => x.w > 0 && x.p.titulo && !SUG_DISMISS[MPParse.plain(x.p.titulo)] && !pend.some((t) => t.includes(MPParse.plain(x.p.titulo)) || MPParse.plain(x.p.titulo).includes(t)));
   // Orden estable por peso, con rotación al pedir «Otras ideas».
   pool.sort((a, b) => b.w - a.w || a.txt.localeCompare(b.txt));
+  // Primero lo que la red aprendió de ti.
+  if (learnOn()) {
+    const learned = LEARN.suggest(now, S.tasks.filter((t) => !t.hecha).map((t) => t.titulo), 3)
+      .filter((x) => !SUG_DISMISS[MPParse.plain(x.t.titulo)])
+      .map((x) => { const d = LEARN.defaults(x.t.titulo, now) || {}; const pp = { titulo: x.t.titulo, fecha: d.fecha || today(), hora: d.hora || '', repetir: d.repetir || '', prioridad: d.prioridad || 0, lista: d.lista || '', notas: '', subtareas: d.subtareas || [], insistir: d.insistir ?? -1 };
+        return { txt: x.t.titulo, why: x.why, icon: 'estrella', w: 10 + x.score, p: pp, learned: true }; });
+    pool = learned.concat(pool.filter((x) => !learned.some((l) => MPParse.plain(l.p.titulo) === MPParse.plain(x.p.titulo))));
+  }
   const n = 4, start = pool.length ? (sugSeed * n) % pool.length : 0;
   const pick = pool.slice(start, start + n).concat(start + n > pool.length ? pool.slice(0, Math.max(0, start + n - pool.length)) : []).slice(0, Math.min(n, pool.length));
   box.textContent = '';
@@ -379,11 +420,22 @@ function renderSuggestions() {
     const li = el('li', 'sug');
     const l = x.p.lista ? listOf(x.p.lista) : null;
     li.append(ICONS.badge(l ? lIcon(l) : x.icon, l ? l.color : '#FF7A2E', 'sm'));
+    if (x.learned) li.classList.add('learned');
     const tx = el('div', 'sx'); tx.append(el('b', null, x.p.titulo));
     const meta = [x.p.fecha ? dayLabel(x.p.fecha) + (x.p.hora ? ' · ' + hora12(x.p.hora) : '') : '', x.p.repetir ? REP[x.p.repetir] : '', x.p.subtareas.length ? x.p.subtareas.length + ' pasos' : '', x.p.prioridad === 2 ? 'urgente' : ''].filter(Boolean).join(' · ');
     tx.append(el('small', null, meta ? meta + ' — ' + x.why : x.why)); li.append(tx);
     const ok = el('button', 'ib sadd'); ok.type = 'button'; ok.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>'; ok.setAttribute('aria-label', 'Agregar ' + x.p.titulo);
-    ok.onclick = async () => { ok.disabled = true; try { await addFromText(x.txt); } catch (e) { toast(e.message); } renderSuggestions(); };
+    ok.onclick = async () => {
+      ok.disabled = true;
+      try {
+        if (x.learned) {
+          const b = { ...x.p, subtareas: x.p.subtareas.map((t) => ({ id: '', texto: t, hecha: false })) };
+          const t = await api('POST', '/tareas', b); upsert(t); noteHist('crea', t); render();
+          toast('Agregada: ' + t.titulo, async () => { await api('DELETE', '/tareas/' + t.id).catch(() => {}); S.tasks = S.tasks.filter((y) => y.id !== t.id); render(); });
+        } else await addFromText(x.txt);
+      } catch (e) { toast(e.message); }
+      renderSuggestions();
+    };
     const no = el('button', 'ib sno'); no.type = 'button'; no.innerHTML = ICON.x; no.setAttribute('aria-label', 'No me interesa');
     no.onclick = () => { SUG_DISMISS[MPParse.plain(x.p.titulo)] = Date.now(); try { localStorage.setItem('mp_sugx', JSON.stringify(SUG_DISMISS)); } catch {} renderSuggestions(); };
     li.append(ok, no); box.append(li);
@@ -447,6 +499,7 @@ async function toggleDone(t, li) {
   if (li && !was) { li.classList.add('popping'); await new Promise((r) => setTimeout(r, 260)); }
   try {
     const nt = await api('POST', '/tareas/' + t.id + '/hecha', { hecha: !was });
+    if (!was) noteHist('hecha', t);
     upsert(nt); render();
     if (!was) {
       const msg = t.repetir ? 'Hecha. La próxima: ' + dayLabel(nt.fecha).toLowerCase() + (nt.hora ? ' a las ' + hora12(nt.hora) : '') : 'Hecha: ' + t.titulo;
@@ -490,8 +543,9 @@ addEventListener('scroll', closeSnooze, { passive: true });
 function renderQuickChips() {
   const box = $('qChips'); box.textContent = '';
   const txt = $('qText').value.trim(); if (!txt) { box.hidden = true; return; }
-  const p = MPParse.parse(cleanSpeech(txt), new Date(), S.aj.listas);
+  const { p, used } = applyLearned(MPParse.parse(cleanSpeech(txt), new Date(), S.aj.listas));
   const chip = (html, s) => { const c = el('span', 'qc'); c.innerHTML = html; c.append(s); box.append(c); };
+  if (used) { const c = el('span', 'qc learned'); c.innerHTML = '<svg viewBox="0 0 24 24" class="ico"><path d="M12 3l1.9 4.6L19 9l-4.1 2.6L16 17l-4-2.8L8 17l1.1-5.4L5 9l5.1-1.4z"/></svg>'; c.append('Como siempre'); box.append(c); }
   if (p.fecha) chip(ICON.clock, dayLabel(p.fecha) + (p.hora ? ' · ' + hora12(p.hora) : ''));
   if (p.repetir) chip(ICON.rep, REP[p.repetir]);
   if (p.prioridad) chip(ICON.flag, p.prioridad === 2 ? 'Urgente' : 'Importante');
@@ -501,15 +555,30 @@ function renderQuickChips() {
   if (p.insistir === 0) chip(ICON.snooze, 'Sin insistir'); else if (p.insistir > 0) chip(ICON.snooze, 'Insiste ' + insistLabel(p.insistir).toLowerCase());
   box.hidden = !box.childNodes.length;
 }
-$('qText').addEventListener('input', renderQuickChips);
+$('qText').addEventListener('input', () => { renderQuickChips(); renderAuto(); });
+// Autocompletar con tus tareas de siempre: un toque y se agrega con su configuración.
+function renderAuto() {
+  const box = $('qAuto'); if (!box) return; box.textContent = '';
+  const v = $('qText').value.trim();
+  const opts = learnOn() && v.length >= 2 && !/\s/.test(v.slice(-1)) ? LEARN.complete(v).filter((t) => MPParse.plain(t.titulo) !== MPParse.plain(v)) : [];
+  box.hidden = !opts.length;
+  for (const t of opts) {
+    const b = el('button', 'auto'); b.type = 'button';
+    b.append(ICONS.badge(lIcon(listOf(t.lista.v || '')), listOf(t.lista.v || '').color, 'sm'), el('span', null, t.titulo));
+    b.onclick = async () => { $('qText').value = ''; renderAuto(); renderQuickChips(); try { await addFromText(t.titulo); } catch (e) { toast(e.message); } };
+    box.append(b);
+  }
+}
 function defaultList() { return S.tab === 'listas' && S.lista !== 'todas' ? S.lista : ''; }
 async function addFromText(text, origen) {
-  const p = MPParse.parse(cleanSpeech(text), new Date(), S.aj.listas);
-  if (!p.titulo) { $('hint').textContent = 'No entendí qué hay que hacer. Intenta: «mañana a las 8 pagar el arriendo».'; return null; }
+  const raw = MPParse.parse(cleanSpeech(text), new Date(), S.aj.listas);
+  if (!raw.titulo) { $('hint').textContent = 'No entendí qué hay que hacer. Intenta: «mañana a las 8 pagar el arriendo».'; return null; }
+  const { p, used } = applyLearned(raw);
   const body = { titulo: p.titulo.slice(0, 200), fecha: p.fecha, hora: p.hora, repetir: p.repetir, prioridad: p.prioridad, lista: p.lista || defaultList(), notas: (p.notas || '').slice(0, 2000), insistir: p.insistir ?? -1, subtareas: (p.subtareas || []).map((x) => ({ id: '', texto: x.slice(0, 200), hecha: false })) };
   if (!body.fecha && S.tab === 'hoy' && origen !== 'voz') { /* sin fecha: queda en «Sin fecha» */ }
   const t = await api('POST', '/tareas', body);
-  upsert(t); render();
+  upsert(t); noteHist('crea', t); render();
+  if (used) $('hint').textContent = 'Como la última vez: le puse ' + used.join(', ') + '. Toca la tarea si quieres cambiar algo.';
   const cuando = t.fecha ? ' · ' + dayLabel(t.fecha).toLowerCase() + (t.hora ? ' a las ' + hora12(t.hora) : '') : '';
   toast((origen === 'voz' ? 'Anotado: ' : 'Agregada: ') + t.titulo + cuando, async () => { await api('DELETE', '/tareas/' + t.id).catch(() => {}); S.tasks = S.tasks.filter((x) => x.id !== t.id); render(); });
   if (t.fecha && !pushOn) $('hint').textContent = 'Para que te avise a la hora, activa las notificaciones en Ajustes.';
@@ -702,6 +771,12 @@ $('lpForm').addEventListener('submit', async (e) => {
 function saveLists(ls) { return saveAj({ listas: ls }); }
 $('addList').onclick = () => openListEditor(-1);
 
+$('learnSw').onchange = (e) => { try { localStorage.setItem('mp_learn', e.target.checked ? '1' : '0'); } catch {} renderLearnInfo(); render(); };
+$('learnReset').onclick = async () => {
+  if (!(await dialog({ title: 'Borrar lo aprendido', text: 'Se borra tu historial y la app empieza a aprender de cero. Tus tareas no se tocan.', ok: 'Borrar', danger: true }))) return;
+  try { await api('DELETE', '/historial'); S.hist = []; LEARN.load([]); renderLearnInfo(); render(); toast('Listo, empieza de cero'); } catch (e) { toast(e.message); }
+};
+
 /* ================= voz: qué tengo hoy ================= */
 // ¿Pregunta por sus tareas? «qué tengo mañana», «tareas del viernes», «qué hay esta semana», «qué tengo atrasado».
 function isQuery(text) {
@@ -720,6 +795,22 @@ function answerQuery(text) {
   if (/atrasad|vencid|pendiente de antes|se me paso/.test(p)) {
     const items = pend.filter((t) => t.fecha && t.fecha < t0).sort(byDue);
     return { titulo: 'Atrasadas', items, withDay: true, texto: items.length ? 'Tienes ' + items.length + (items.length === 1 ? ' atrasada: ' : ' atrasadas: ') + listText(items, true) : 'No tienes nada atrasado. ¡Bien!' };
+  }
+  // Rangos: próxima semana, fin de semana, este mes, próximo mes, en N días.
+  const range = (() => {
+    const d0 = new Date(); d0.setHours(0, 0, 0, 0); const dow = d0.getDay();
+    if (/(proxima semana|semana que viene|siguiente semana|otra semana)/.test(p)) { const mon = addDays(d0, ((8 - dow) % 7) || 7); return [mon, addDays(mon, 6), 'La próxima semana', 'la próxima semana']; }
+    if (/(fin de semana|finde)/.test(p)) { const sat = dow === 6 ? d0 : dow === 0 ? addDays(d0, -1) : addDays(d0, 6 - dow); return [dow === 0 ? d0 : sat, addDays(sat, 1), 'Fin de semana', 'el fin de semana']; }
+    if (/(proximo mes|mes que viene|siguiente mes)/.test(p)) { const a = new Date(d0.getFullYear(), d0.getMonth() + 1, 1); return [a, new Date(a.getFullYear(), a.getMonth() + 1, 0), 'El próximo mes', 'el próximo mes']; }
+    if (/(este mes|lo que queda del mes|resto del mes)/.test(p)) return [d0, new Date(d0.getFullYear(), d0.getMonth() + 1, 0), 'Este mes', 'lo que queda del mes'];
+    const m = /proximos? (\d{1,2}|dos|tres|cuatro|cinco|seis|siete|diez|quince) dias/.exec(p) || /en (\d{1,2}|dos|tres|cuatro|cinco|seis|siete|diez|quince) dias/.exec(p);
+    if (m) { const n = { dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, diez: 10, quince: 15 }[m[1]] || Number(m[1]); return [d0, addDays(d0, n), 'Próximos ' + n + ' días', 'los próximos ' + n + ' días']; }
+    return null;
+  })();
+  if (range) {
+    const [a, b, titulo, lbl] = range, A = ymd(a), B = ymd(b);
+    const items = pend.filter((t) => t.fecha && t.fecha >= A && t.fecha <= B).sort(byDue);
+    return { titulo, items, withDay: true, lbl, texto: items.length ? 'Para ' + lbl + ' tienes ' + items.length + ': ' + listText(items, true) : 'Para ' + lbl + ' no tienes nada programado.' };
   }
   if (/esta semana|los proximos dias|proximos 7|de la semana/.test(p)) {
     const end = ymd(addDays(new Date(), 6)), items = pend.filter((t) => t.fecha && t.fecha >= t0 && t.fecha <= end).sort(byDue);
@@ -753,20 +844,65 @@ function showAnswer(ans) {
 }
 $('ansX').onclick = () => { $('ansDlg').classList.remove('show'); try { speechSynthesis.cancel(); } catch {} };
 $('ansDlg').addEventListener('click', (e) => { if (e.target === $('ansDlg')) $('ansX').click(); });
+// Hora dicha como la diría una persona: «a las 8 y media de la noche», «al mediodía».
+function horaHablada(hhmm) {
+  if (!hhmm) return '';
+  let [H, M] = hhmm.split(':').map(Number);
+  if (H === 12 && M === 0) return 'al mediodía';
+  if (H === 0 && M === 0) return 'a la medianoche';
+  const parte = H < 5 ? 'de la madrugada' : H < 12 ? 'de la mañana' : H < 19 ? 'de la tarde' : 'de la noche';
+  const h12 = H % 12 || 12;
+  const min = M === 0 ? '' : M === 15 ? ' y cuarto' : M === 30 ? ' y media' : ' y ' + M;
+  return (h12 === 1 ? 'a la una' : 'a las ' + h12) + min + ' ' + parte;
+}
+const lower1 = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+// Texto para leer en voz alta, en frases cortas y naturales.
+function spokenAnswer(ans) {
+  const it = ans.items || [];
+  if (!it.length) return [ans.texto.replace(/¡Bien!/, 'Bien hecho.')];
+  const out = [];
+  const head = ans.titulo === 'Atrasadas' ? 'Tienes ' + it.length + (it.length === 1 ? ' tarea atrasada.' : ' tareas atrasadas.')
+    : (ans.lbl ? 'Para ' + ans.lbl : ans.titulo.startsWith('Lista') ? 'En ' + ans.titulo.replace(/^Lista /, '') : 'Para ' + lower1(ans.titulo)) + (it.length === 1 ? ' tienes una cosa.' : ' tienes ' + it.length + ' cosas.');
+  out.push(head);
+  let lastDay = '';
+  it.slice(0, 8).forEach((t, i) => {
+    let s = '';
+    if (ans.withDay && t.fecha && t.fecha !== lastDay) { s += dayLabel(t.fecha).replace(/^(\d+) (\w+)/, 'el $1 de $2') + ', '; lastDay = t.fecha; }
+    if (t.hora) s += horaHablada(t.hora) + ', ';
+    s += lower1(t.titulo);
+    if (t.prioridad === 2) s += ', que es urgente';
+    out.push((i === 0 ? '' : i === Math.min(it.length, 8) - 1 && it.length > 1 ? 'Y por último, ' : '') + s.charAt(0).toUpperCase() + s.slice(1) + '.');
+  });
+  if (it.length > 8) out.push('Y ' + (it.length - 8) + ' más que puedes ver en la pantalla.');
+  return out.map((x) => x.replace(/^Y por último, (.)/, (m, c) => 'Y por último, ' + c.toLowerCase()));
+}
+let voicePick = null;
+function pickVoice() {
+  try {
+    const vs = speechSynthesis.getVoices().filter((v) => /^es/i.test(v.lang));
+    const rank = (v) => (/natural|neural|online|google|paulina|monica|sabina|dalia|salome|camila|elvira/i.test(v.name) ? 0 : 10) + (/es-(CO|419|MX|US)/i.test(v.lang) ? 0 : /es-ES/i.test(v.lang) ? 2 : 1);
+    voicePick = vs.sort((a, b) => rank(a) - rank(b))[0] || null;
+  } catch {}
+}
+try { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; } catch {}
 function speak(text, quiet) {
-  if (!quiet) toast(text);
+  if (!quiet) toast(Array.isArray(text) ? text.join(' ') : text);
   try {
     if (!('speechSynthesis' in window)) return;
     speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text.replace(/a\. m\./g, 'de la mañana').replace(/p\. m\./g, 'de la tarde').replace(/;/g, ',')); u.lang = 'es-CO'; u.rate = 1.02;
-    const vs = speechSynthesis.getVoices(), v = vs.find((x) => /^es-(CO|419|MX|US)/i.test(x.lang)) || vs.find((x) => /^es/i.test(x.lang)); if (v) u.voice = v;
-    speechSynthesis.speak(u);
+    if (!voicePick) pickVoice();
+    const parts = Array.isArray(text) ? text : String(text).split(/(?<=[.!?])\s+/);
+    for (const part of parts) {
+      const u = new SpeechSynthesisUtterance(part.replace(/;/g, ','));
+      u.lang = voicePick?.lang || 'es-CO'; if (voicePick) u.voice = voicePick; u.rate = 1; u.pitch = 1;
+      speechSynthesis.speak(u);
+    }
   } catch {}
 }
-$('sayBtn').onclick = () => { const a = answerQuery('qué tengo hoy'); showAnswer(a); speak(a.texto, true); };
+$('sayBtn').onclick = () => { const a = answerQuery('qué tengo hoy'); showAnswer(a); speak(spokenAnswer(a), true); };
 async function handleSpeech(text) {
   text = text.trim(); if (!text) return;
-  if (isQuery(text)) { const a = answerQuery(text); showAnswer(a); speak(a.texto, true); $('hint').textContent = 'Preguntaste: «' + text + '».'; return; }
+  if (isQuery(text)) { const a = answerQuery(text); showAnswer(a); speak(spokenAnswer(a), true); $('hint').textContent = 'Preguntaste: «' + text + '».'; return; }
   try { const t = await addFromText(text, 'voz'); if (t) $('hint').textContent = 'Entendí: «' + text + '».'; } catch (e) { $('hint').textContent = e.message; }
 }
 let pushOn = false;

@@ -379,6 +379,7 @@ func (s *Store) DeleteUser(id int64) error {
 		}
 	}
 	os.Remove(s.tareasPath(id))
+	os.Remove(s.histPath(id))
 	return s.saveCoreLocked()
 }
 
@@ -501,6 +502,16 @@ func (s *Store) PutTarea(uid int64, t Tarea) error {
 	}
 	s.tareas[uid][t.ID] = &t
 	return s.saveTareasLocked(uid)
+}
+
+func (s *Store) GetTarea(uid int64, id string) (Tarea, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	t, ok := s.tareas[uid][id]
+	if !ok || t.Borrado != 0 {
+		return Tarea{}, false
+	}
+	return *t, true
 }
 
 // UpdateTarea aplica fn a la tarea (incluidas borradas si includeDeleted). Devuelve la copia final.

@@ -571,3 +571,24 @@ func TestReminderInsists(t *testing.T) {
 		t.Fatal("hecha: no más avisos", count())
 	}
 }
+
+func TestHistorial(t *testing.T) {
+	_, srv := newTestApp(t, t.TempDir())
+	c := newClient(t, srv.URL)
+	c.do("POST", "/api/auth/login", map[string]string{"usuario": "admin", "clave": "ClaveAdmin2026"})
+	_, tk, _, _ := c.do("POST", "/api/tareas", map[string]any{"titulo": "Hacer mercado", "lista": "mercado", "subtareas": []map[string]any{{"texto": "leche"}}})
+	c.do("POST", "/api/tareas/"+tk["id"].(string)+"/hecha", map[string]any{})
+	_, _, list, _ := c.do("GET", "/api/historial", nil)
+	if len(list) != 2 {
+		t.Fatal("historial", list)
+	}
+	e := list[1].(map[string]any)
+	if e["tipo"] != "hecha" || e["titulo"] != "Hacer mercado" || len(e["pasos"].([]any)) != 1 {
+		t.Fatal("registro", e)
+	}
+	c.do("DELETE", "/api/historial", nil)
+	_, _, list, _ = c.do("GET", "/api/historial", nil)
+	if len(list) != 0 {
+		t.Fatal("borrar historial", list)
+	}
+}

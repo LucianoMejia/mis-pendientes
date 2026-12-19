@@ -547,3 +547,11 @@ details.tips p{margin:6px 0}
 .linkbtn{display:block;margin:4px auto 0;padding:6px 10px;font:500 13px var(--font-ui);color:var(--accent-text)}
 @media(min-width:1000px){#v-hoy .sugcard{grid-column:2}}
 #v-hoy .sugcard{order:9}
+
+.qauto{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 4px}
+.qauto[hidden]{display:none}
+.qauto .auto{display:inline-flex;align-items:center;gap:7px;padding:4px 12px 4px 4px;border-radius:999px;background:var(--fill);font:500 13.5px var(--font-ui);transition:transform 140ms var(--ease-out),background-color 140ms var(--ease-out)}
+.qauto .auto:active{transform:scale(.96)}
+@media (hover:hover) and (pointer:fine){.qauto .auto:hover{background:var(--fill-strong)}}
+.qc.learned{background:linear-gradient(90deg,#FF9F0A,#FF375F);color:#fff}
+.sug.learned .sx small::before{content:"Aprendido · ";font-weight:600;color:#FF7A2E}

@@ -249,6 +249,7 @@ func validTarea(b map[string]json.RawMessage, base *Tarea) (Tarea, string) {
 /* ---------- API ---------- */
 
 func (a *App) taskRoutes(api *http.ServeMux) {
+	a.histRoutes(api)
 	api.HandleFunc("GET /api/tareas", a.requireAuth(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, a.store.ListTareas(authOf(r).User.ID, false))
 	}))
@@ -275,6 +276,7 @@ func (a *App) taskRoutes(api *http.ServeMux) {
 			jsonErr(w, 500, "No se pudo guardar.")
 			return
 		}
+		a.recordHist(au.User, "crea", t)
 		writeJSON(w, http.StatusCreated, t)
 	}))
 	api.HandleFunc("PUT /api/tareas/{id}", a.requireAuth(func(w http.ResponseWriter, r *http.Request) {
@@ -405,6 +407,11 @@ func (a *App) taskRoutes(api *http.ServeMux) {
 
 // complete marca la tarea. Si se repite, pasa a la próxima fecha en lugar de quedar hecha.
 func (a *App) complete(u User, id string, hecha bool) (Tarea, bool) {
+	if hecha {
+		if before, ok := a.store.GetTarea(u.ID, id); ok && !before.Hecha {
+			defer a.recordHist(u, "hecha", before)
+		}
+	}
 	now := a.userNow(u)
 	t, found, _ := a.store.UpdateTarea(u.ID, id, false, func(t *Tarea) bool {
 		t.Actualizado = nowMs()
