@@ -529,3 +529,4 @@ details.tips p{margin:6px 0}
 .redes .red .tx{min-width:0}
 .redes .red .tx span{max-width:none}
 @media (max-width:520px){.redes{grid-template-columns:1fr}}
+#dlg{z-index:70}#lock{z-index:80}

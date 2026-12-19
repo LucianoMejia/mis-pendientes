@@ -37,7 +37,7 @@ type User struct {
 
 type Ajustes struct {
 	Resumen  int     `json:"resumen"`  // hora del resumen diario (0-23); -1 apagado
-	Insistir int     `json:"insistir"` // minutos entre avisos repetidos por defecto; 0 = no insistir
+	Insistir float64 `json:"insistir"` // minutos entre avisos repetidos por defecto (0,5 = 30 s); 0 = no insistir
 	Silencio [2]int  `json:"silencio"` // horas sin avisos [desde, hasta); iguales = sin silencio
 	Bloqueo  int     `json:"bloqueo"`
 	Zona     string  `json:"zona"`
@@ -292,7 +292,7 @@ func (s *Store) SetConfig(k, v string) error {
 // ---------- usuarios ----------
 
 func defaultAjustes(tz string) Ajustes {
-	return Ajustes{Resumen: 7, Insistir: 10, Silencio: [2]int{22, 6}, Bloqueo: 5, Zona: tz, Listas: defaultListas()}
+	return Ajustes{Resumen: 7, Insistir: 1, Silencio: [2]int{22, 6}, Bloqueo: 5, Zona: tz, Listas: defaultListas()}
 }
 
 func (s *Store) UserCount() int {

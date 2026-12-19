@@ -146,7 +146,7 @@
       <p>Con <b>Probar</b> llega una notificación en unos segundos aunque cierres la app.</p>
     </details>
     <div class="opt"><div><b>Insistir si no la haces</b><span class="note">Vuelve a avisar hasta que la marques como hecha.</span></div>
-      <select class="input sel" id="insist" aria-label="Insistir"><option value="0">No insistir</option><option value="5">Cada 5 min</option><option value="10">Cada 10 min</option><option value="15">Cada 15 min</option><option value="30">Cada 30 min</option><option value="60">Cada hora</option></select></div>
+      <select class="input sel" id="insist" aria-label="Insistir"><option value="0">No insistir</option><option value="0.5">Cada 30 s</option><option value="1">Cada minuto</option><option value="2">Cada 2 min</option><option value="5">Cada 5 min</option><option value="10">Cada 10 min</option><option value="15">Cada 15 min</option><option value="30">Cada 30 min</option><option value="60">Cada hora</option><option value="custom">Otro intervalo…</option></select></div>
     <div class="opt"><div><b>Resumen de la mañana</b><span class="note">Lo que tienes para hoy y lo atrasado.</span></div>
       <select class="input sel" id="resumen" aria-label="Hora del resumen"></select></div>
     <div class="opt"><div><b>No molestar</b><span class="note">Sin avisos entre estas horas.</span></div>
@@ -162,7 +162,7 @@
     <div class="opt" id="installRow" hidden><div><b>Instalar en este equipo</b><span class="note" id="installNote">Ábrela como una app, sin el navegador.</span></div><button class="btn" id="installBtn" type="button">Instalar</button></div>
     <div class="opt"><div><b>¿Qué tengo hoy?</b><span class="note">Te lo dice en voz alta.</span></div><button class="btn" id="sayBtn" type="button">Escuchar</button></div>
     <div class="opt"><div><b>Sonido con la app abierta</b><span class="note">Campanita y aviso grande a la hora exacta. Con la app cerrada suena el tono de notificaciones del equipo.</span></div><button class="btn" id="alTest" type="button">Probar</button></div>
-    <p class="note mt" id="voiceNote">Toca el micrófono y di, por ejemplo: «recuérdame mañana a las 8 pagar el arriendo», «en 20 minutos sacar la ropa», «todos los días a las 9 de la noche tomar la pastilla». También puedes preguntar: «¿qué tengo mañana?», «¿qué tengo el viernes?», «tareas del 24 de diciembre», «¿qué tengo esta semana?» o «¿qué tengo atrasado?».</p>
+    <p class="note mt" id="voiceNote">Di la tarea como hablas y agrégale lo que quieras en la misma frase: <b>cuándo</b> («mañana a las 8», «en 20 minutos», «todos los lunes»), <b>lista</b> («en la lista mercado»), <b>prioridad</b> («es urgente»), <b>nota</b> («nota: llevar los papeles»), <b>pasos</b> («paso uno comprar leche, paso dos pagar», o «con los pasos leche coma pan coma huevos») e <b>insistencia</b> («insísteme cada 30 segundos», «sin insistir»). El nombre de la tarea queda limpio. También puedes preguntar: «¿qué tengo mañana?», «¿qué tengo esta semana?», «¿qué tengo atrasado?».</p>
     <p class="note live" id="setHint" aria-live="polite"></p>
   </div>
   <div class="card about">
@@ -243,7 +243,7 @@
       <label class="field">Hora<input class="input" id="tkHora" type="time"></label>
       <label class="field">Repetir<select class="input" id="tkRep"><option value="">No se repite</option><option value="diario">Todos los días</option><option value="laborables">De lunes a viernes</option><option value="semanal">Cada semana</option><option value="mensual">Cada mes</option><option value="anual">Cada año</option></select></label>
       <label class="field">Lista<select class="input" id="tkLista"></select></label>
-      <label class="field">Insistir<select class="input" id="tkIns"><option value="-1">Como en ajustes</option><option value="0">No insistir</option><option value="5">Cada 5 min</option><option value="10">Cada 10 min</option><option value="15">Cada 15 min</option><option value="30">Cada 30 min</option><option value="60">Cada hora</option></select></label>
+      <label class="field">Insistir<select class="input" id="tkIns"><option value="-1">Como en ajustes</option><option value="0">No insistir</option><option value="0.5">Cada 30 s</option><option value="1">Cada minuto</option><option value="2">Cada 2 min</option><option value="5">Cada 5 min</option><option value="10">Cada 10 min</option><option value="15">Cada 15 min</option><option value="30">Cada 30 min</option><option value="60">Cada hora</option><option value="custom">Otro intervalo…</option></select></label>
       <div class="field">Prioridad<div class="seg" id="tkPri" role="group" aria-label="Prioridad"><button type="button" data-p="0" class="on">Normal</button><button type="button" data-p="1">Importante</button><button type="button" data-p="2">Urgente</button></div></div>
     </div>
     <div class="quickdates" id="tkQuick"></div>

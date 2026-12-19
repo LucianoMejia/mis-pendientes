@@ -125,6 +125,7 @@ func main() {
 		os.Exit(1)
 	}
 	app.ensureAdmin()
+	app.migrateInsist()
 
 	stop := make(chan struct{})
 	app.store.StartFlusher(stop)

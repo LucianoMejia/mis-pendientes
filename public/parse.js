@@ -32,35 +32,47 @@
     let date = null, hour = null, minute = 0, ampm = '';
 
     // Frases para empezar que no son parte de la tarea.
-    take(/^\s*(?:por favor\s+)?(?:recuerdame|recordarme|recuerdeme|recordar|acuerdame|avisame|avisarme|no (?:me )?(?:dejes )?olvidar|tengo que|debo|hay que)\s+(?:de\s+|que\s+)?/, () => {});
+    const LEAD = /^[\s,.:;]*(?:por favor\s+|oye\s+|porfa\s+)?(?:(?:necesito|quiero|me gustaria)\s+que\s+(?:me\s+)?(?:recuerdes|avises|anotes|pongas|agregues|crees)\s*|(?:que\s+)?(?:me\s+)?(?:recuerdame|recuerdeme|recordarme|recordar|acuerdame|avisame|avisarme|avise|avises|recuerdes|recuerde)\s*|no (?:me )?(?:dejes |dejen )?olvidar\s*|(?:crea|crear|creame|añade|anade|añadir|anadir|agrega|agregar|agregame|anota|anotar|apunta|apuntar|pon|ponme|poner|programa|programame|haz|hazme|guarda|guardame|ponlo|ponla|agregalo|agregala|anadelo|anadela)\s+(?:me\s+)?(?:(?:una|un|la|el|esta|este|nueva|nuevo)\s+)?(?:(?:tarea|recordatorio|alarma|pendiente|aviso|nota)\s+)?(?:(?:llamad[ao]|que diga|que dice|de|para|que)\s+)?|(?:tarea|recordatorio|pendiente|alarma|aviso)\s*[:,-]\s*|tengo que\s+|debo\s+|hay que\s+)/;
+    for (let k = 0; k < 4; k++) if (!take(LEAD, () => {})) break;
 
     // Notas y pasos: lo que viene después de «nota…» o «pasos…» (hasta la otra palabra clave).
-    const tail = (re) => {
+    const STOP_ALL = /[,.;]?\s*\b(?:(?:y\s+)?(?:ponle |agregale |anadele |con )?(?:la |las |los |una |unos )?(?:notas?|apunta|pasos?|subtareas?)|(?:y\s+)?(?:es |con |ponle |dale )?(?:prioridad|urgente|muy importante|importante)|(?:y\s+)?(?:que me )?(?:insist|avisa|recuerda|repite)\w*\s+cada|no insistas|sin insistir|en la lista|lista)\b/;
+    const STOP_STEPS = /[,.;]?\s*\b(?:(?:y\s+)?(?:ponle |agregale |anadele |con )?(?:la |una )?(?:notas?|apunta)|(?:y\s+)?(?:es |con |ponle |dale )?(?:prioridad|urgente|muy importante|importante)|(?:y\s+)?(?:que me )?(?:insist|avisa|recuerda|repite)\w*\s+cada|no insistas|sin insistir|en la lista|lista)\b/;
+    const tail = (re, steps) => {
       const m = re.exec(s); if (!m) return '';
       const start = m.index, from = m.index + m[0].length;
       const rest = s.slice(from);
-      const stop = rest.search(/[,.;]?\s*\b(?:(?:con (?:la |las |los )?)?(?:notas?|apunta|pasos?|subtareas?)|(?:es |con )?(?:prioridad|urgente|muy importante|importante|insiste|no insistas|sin insistir|en la lista|lista))\b/);
+      const stop = rest.search(steps ? STOP_STEPS : STOP_ALL);
       const end = stop >= 0 ? from + stop : s.length;
-      const txt = orig.slice(from, end).replace(/^[\s:,]+|[\s,.;]+$/g, '');
+      let txt = ''; for (let i = from; i < end; i++) txt += s[i] === ' ' && orig[i] !== ' ' ? ' ' : orig[i];
+      txt = txt.replace(/\s+/g, ' ').replace(/^[\s:,]+|[\s,.;]+$/g, '');
       cut.push([start, end]); s = s.slice(0, start) + ' '.repeat(end - start) + s.slice(end);
       return txt;
     };
-    const nota = tail(/[,.;]?\s*\b(?:con (?:la )?|y (?:la )?|agrega (?:la )?)?(?:notas?|apunta|anota que|descripcion)\b\s*(?:que diga |que dice |dice )?[:,]?\s*/);
-    const pasos = tail(/[,.;]?\s*\b(?:con (?:los )?|y (?:los )?)?(?:pasos?|subtareas?)\b\s*(?:son |que son )?[:,]?\s*/);
+    const nota = tail(/[,.;]?\s*\b(?:y\s+)?(?:(?:con|ponle|agregale|anadele|agrega|anade|pon)\s+)?(?:(?:la|una)\s+)?(?:notas?|apunta|anota que|descripcion)\b\s*(?:que diga |que dice |dice |de )?[:,]?\s*/);
+    const pasos = tail(/[,.;]?\s*\b(?:y\s+)?(?:(?:con|ponle|agregale|anadele|agrega|anade|pon)\s+)?(?:(?:los|unos|estos)\s+)?(?:(?:pasos?|subtareas?)\b\s*(?:son |que son |de )?[:,]?\s*(?:(?:el\s+)?(?:paso\s+)?(?:uno|1|primero)\b[:,]?\s*)?|(?:el\s+)?(?:primer paso|paso (?:uno|1|numero uno))\b\s*(?:es\s+)?[:,]?\s*)/, true);
     if (nota) out.notas = nota.charAt(0).toUpperCase() + nota.slice(1);
-    if (pasos) out.subtareas = pasos.split(/\s*(?:,|;|\by luego\b|\bluego\b|\bdespues\b|\bdespués\b|\by despues\b|\by después\b|\by por ultimo\b|\by por último\b|\bpor ultimo\b|\bpor último\b|\by\b)\s*/i)
-      .map((x) => x.replace(/^(?:primero|1|2|3|uno|dos|tres)\s+/i, '').trim()).filter((x) => x.length > 1)
+    if (pasos) out.subtareas = pasos.replace(/[úÚ]ltimo/g, 'ultimo').replace(/despu[ée]s/gi, 'despues')
+      .split(/\s*(?:,|;|\.\s|\b(?:y\s+)?(?:el\s+)?(?:(?:segundo|tercer|tercero|cuarto|quinto|sexto|siguiente|otro|ultimo|último)\s+paso|paso\s+(?:dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|\d{1,2}|numero\s+\w+))\b\s*(?:es\s+)?:?|\by luego\b|\bluego\b|\by despues\b|\by después\b|\bdespues\b|\bdespués\b|\by por ultimo\b|\by por último\b|\bpor ultimo\b|\bpor último\b|\by finalmente\b|\bfinalmente\b|\by\b)\s*/i)
+      .map((x) => x.replace(/^(?:primero|segundo|tercero|cuarto|quinto|1|2|3|4|5|uno|dos|tres|cuatro|cinco)\s+/i, '').replace(/^(?:es|que)\s+/i, '').trim()).filter((x) => x.length > 1)
       .map((x) => x.charAt(0).toUpperCase() + x.slice(1)).slice(0, 20);
 
-    // Insistir.
-    take(/\b(?:no insistas|sin insistir|no me insistas|avisame una sola vez|una sola vez)\b/, () => { out.insistir = 0; });
-    take(/\b(?:e )?insist(?:e|ir|eme|irme)? cada (\d{1,2}|cinco|diez|quince|treinta|media hora|hora|una hora)\s*(?:minutos?|mins?)?\b/, (m) => {
-      const v = { cinco: 5, diez: 10, quince: 15, treinta: 30, 'media hora': 30, hora: 60, 'una hora': 60 }[m[1]] ?? Number(m[1]);
-      if (![5, 10, 15, 30, 60].includes(v)) return false; out.insistir = v;
+    // Insistir: «insiste cada 3 minutos», «avísame cada 20 minutos», «que me insista cada hora», «sin insistir».
+    take(/[,;]?\s*(?:y\s+)?\b(?:no insistas|no me insistas|sin insistir|sin insistencia|avisame una sola vez|solo una vez|una sola vez)\b/, () => { out.insistir = 0; });
+    const IN = '(\\d{1,4}|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|quince|veinte|treinta|cuarenta|cincuenta|media)';
+    const toMin = (n, unit, half) => { let v = n === 'media' ? 0.5 : (/^\d+$/.test(n) ? Number(n) : NUM[n] ?? NaN); if (half) v += 0.5; if (/^h/.test(unit || '')) v *= 60; if (/^s/.test(unit || '')) v /= 60; return Math.round(v * 2) / 2; };
+    take(new RegExp('[,;]?\\s*(?:y\\s+)?\\b(?:que\\s+)?(?:me\\s+)?(?:insist\\w*|insiste\\w*|avis\\w*|recuerd\\w*|record\\w*|repit\\w*|repet\\w*|suen\\w*|vuelve a avisar\\w*|molest\\w*)(?:\\s+(?:me|el aviso|la alarma))?\\s+cada\\s+' + IN + '\\s*(?:y media\\s*)?(minutos?|mins?|horas?|hrs?|segundos?|segs?|s)?\\b'), (m) => {
+      const v = toMin(m[1], m[2] || (m[1] === 'media' ? 'hora' : 'min'), /y media/.test(m[0]));
+      if (!(v >= 0.5 && v <= 1440)) return false; out.insistir = v;
+    });
+    // «tomar agua cada 2 horas»: avisa desde ya y repite con ese intervalo hasta que la marques.
+    let everyOnly = 0;
+    take(new RegExp('[,;]?\\s*\\bcada\\s+' + IN + '\\s*(?:y media\\s*)?(minutos?|mins?|horas?|hrs?|segundos?|segs?)\\b'), (m) => {
+      const v = toMin(m[1], m[2], /y media/.test(m[0])); if (!(v >= 0.5 && v <= 1440)) return false; out.insistir = v; everyOnly = v;
     });
 
     // Prioridad.
-    take(/\b(?:es\s+|con\s+)?(?:prioridad\s+)?(urgente|muy importante|importante|prioridad alta|alta prioridad|prioridad media|prioridad baja|baja prioridad|sin prisa)\b/, (m) => {
+    take(/[,;]?\s*(?:y\s+)?\b(?:(?:ponle|ponla|dale|darle|marcala como|marcalo como|es|con|de)\s+)?(?:(?:una|la)\s+)?(?:prioridad\s+)?(urgente|muy importante|importante|prioridad alta|alta prioridad|prioridad media|prioridad baja|baja prioridad|sin prisa)\b(?:\s+a\b)?/, (m) => {
       const v = m[1]; out.prioridad = /urgente|muy|alta/.test(v) ? 2 : /importante|media/.test(v) ? 1 : 0;
     });
     take(/\bes (?:algo )?prioritari[oa]\b/, () => { out.prioridad = 2; });
@@ -68,8 +80,9 @@
     // Lista: «en la lista casa», «lista trabajo», «para el trabajo», «para el mercado».
     for (const l of listas) {
       const n = plain(l.nombre).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      if (take(new RegExp('\\b(?:(?:en|a|para|de) (?:la |mi )?)?lista (?:de |del )?(?:la |el )?' + n + '\\b'), () => { out.lista = l.id; })) break;
+      if (take(new RegExp('[,;]?\\s*\\b(?:(?:ponlo|ponla|agregalo|agregala|guardalo|guardala)\\s+)?(?:(?:en|a|para|de) (?:la |mi )?)?lista (?:de |del )?(?:la |el )?' + n + '\\b\\s*:?'), () => { out.lista = l.id; })) break;
       if (take(new RegExp('\\b(?:en|para) (?:el |la |mi )' + n + '\\b(?!\\s+(?:de|del)\\b)'), () => { out.lista = l.id; })) break;
+      if (take(new RegExp('\\b(?:en|para) ' + n + '\\s*$'), () => { out.lista = l.id; })) break;
     }
 
     // Repeticiones.
@@ -178,6 +191,11 @@
     if (hour == null) take(/\b(?:en|por) la (manana|tarde|noche)\b/, (m) => { hour = { manana: 8, tarde: 15, noche: 20 }[m[1]]; minute = 0; });
 
     if (hour != null) {
+      // «hoy a las 8» dicho de noche: las 8 p. m.
+      if (date && ymd(date) === ymd(now) && !ampm && hour < 12) {
+        const t = new Date(now); t.setHours(hour, minute, 0, 0);
+        if (t <= now) { const pm = new Date(now); pm.setHours(hour + 12, minute, 0, 0); if (pm > now) hour += 12; }
+      }
       if (!date) {
         date = new Date(now);
         const t = new Date(now); t.setHours(hour, minute, 0, 0);
@@ -190,6 +208,7 @@
       }
       out.hora = pad(hour) + ':' + pad(minute);
     }
+    if (everyOnly && !date && hour == null) { const t = new Date(now.getTime() + Math.max(1, everyOnly) * 60000); date = t; out.hora = pad(t.getHours()) + ':' + pad(t.getMinutes()); }
     if (out.repetir && !date) date = new Date(now);
     if (out.repetir === 'laborables' && date) while (date.getDay() === 0 || date.getDay() === 6) date = addDays(date, 1);
     if (date) out.fecha = ymd(date);
@@ -197,10 +216,17 @@
     // Título: lo que quedó, con la escritura original.
     let title = '';
     for (let i = 0; i < orig.length; i++) title += s[i] === ' ' && orig[i] !== ' ' ? ' ' : orig[i];
-    title = title.replace(/\s+/g, ' ')
-      .replace(/^[\s,.;:]*(?:que|de|a|para|el|la|y)\s+/i, '')
-      .replace(/\s+(?:a|de|el|la|para|y|en|que)\s*$/i, '')
-      .replace(/^[\s,.;:]+|[\s,.;:]+$/g, '').trim();
+    title = title.replace(/\s+/g, ' ').replace(/\s+([,.;:])/g, '$1');
+    for (let k = 0; k < 4; k++) {
+      const before = title;
+      title = title
+        .replace(/^[\s,.;:\-]+|[\s,.;:\-]+$/g, '')
+        .replace(/^(?:que|de|a|para|el|la|y|me|lo|la|en|con)\s+/i, '')
+        .replace(/^(?:p[oó]n(?:lo|la|le|me)?|agr[eé]ga(?:lo|la|le|me)?|a[nñ]ade(?:lo|la|le)?|cr[eé]a(?:me)?|an[oó]ta(?:lo|la|me)?|recu[eé]rda(?:me)?|av[ií]sa(?:me)?|ins[ií]st(?:e|eme)|programa(?:me)?|hazme|gu[aá]rda(?:lo|la|me)?)\b\s*/i, '')
+        .replace(/^(?:una|un)\s+(?:tarea|recordatorio|alarma|pendiente|aviso)\s+(?:llamad[ao]\s+|para\s+|de\s+|que diga\s+)?/i, '')
+        .replace(/\s+(?:a|de|el|la|para|y|en|que|con|me)\s*$/i, '');
+      if (title === before) break;
+    }
     out.titulo = title ? title.charAt(0).toUpperCase() + title.slice(1) : '';
     return out;
   }

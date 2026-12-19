@@ -274,12 +274,11 @@ func (a *App) putAjustes(w http.ResponseWriter, r *http.Request) {
 		next.Resumen = v
 	}
 	if v, ok := bNum(b, "insistir"); ok {
-		iv := int(v)
-		if v != float64(iv) || !validInsist(iv) {
+		if !validInsist(v) {
 			jsonErr(w, 400, "Intervalo inválido.")
 			return
 		}
-		next.Insistir = iv
+		next.Insistir = roundInsist(v)
 	}
 	if raw, ok := b["silencio"]; ok {
 		var sl [2]int

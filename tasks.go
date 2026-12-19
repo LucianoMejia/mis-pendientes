@@ -38,7 +38,7 @@ type Tarea struct {
 	Fecha       string     `json:"fecha"`     // AAAA-MM-DD o vacío
 	Hora        string     `json:"hora"`      // HH:MM o vacío (todo el día)
 	Repetir     string     `json:"repetir"`   // "", diario, laborables, semanal, mensual, anual
-	Insistir    int        `json:"insistir"`  // -1 = según ajustes, 0 = no, N = cada N minutos
+	Insistir    float64    `json:"insistir"`  // -1 = según ajustes, 0 = no, N = cada N minutos (0,5 = 30 segundos)
 	Subtareas   []Subtarea `json:"subtareas"`
 	Hecha       bool       `json:"hecha"`
 	HechaEn     int64      `json:"hechaEn,omitempty"`
@@ -67,12 +67,15 @@ func defaultListas() []Lista {
 	}
 }
 
-func validInsist(n int) bool {
-	switch n {
-	case 0, 5, 10, 15, 30, 60:
-		return true
+// validInsist acepta 0 (no insistir) o cualquier intervalo entre 30 segundos y 24 horas.
+func validInsist(n float64) bool { return n == 0 || (n >= 0.5 && n <= 1440) }
+
+// roundInsist deja el intervalo en pasos de medio minuto.
+func roundInsist(n float64) float64 {
+	if n < 0 {
+		return -1
 	}
-	return false
+	return float64(int(n*2+0.5)) / 2
 }
 
 func (a *App) userLoc(u User) *time.Location {
@@ -144,7 +147,7 @@ func nextDate(fecha, rep string, today time.Time) string {
 	return next.Format("2006-01-02")
 }
 
-func (a *App) insistMinutes(u User, t Tarea) int {
+func (a *App) insistMinutes(u User, t Tarea) float64 {
 	if t.Insistir >= 0 {
 		return t.Insistir
 	}
@@ -217,11 +220,10 @@ func validTarea(b map[string]json.RawMessage, base *Tarea) (Tarea, string) {
 		return t, "Para repetir, la tarea necesita una fecha."
 	}
 	if v, ok := bNum(b, "insistir"); ok {
-		iv := int(v)
-		if v != float64(iv) || (iv != -1 && !validInsist(iv)) {
+		if v != -1 && !validInsist(v) {
 			return t, "Intervalo inválido."
 		}
-		t.Insistir = iv
+		t.Insistir = roundInsist(v)
 	}
 	if raw, ok := b["subtareas"]; ok {
 		var st []Subtarea
@@ -496,7 +498,8 @@ func (a *App) checkActionToken(tok string) (int64, string, bool) {
 
 /* ---------- avisos ---------- */
 
-const maxInsists = 30
+// Insiste hasta 12 horas después de la hora de la tarea (o hasta que la marques o la pospongas).
+const insistWindow = 12 * time.Hour
 
 func quiet(aj Ajustes, h int) bool {
 	a, b := aj.Silencio[0], aj.Silencio[1]
@@ -556,7 +559,7 @@ func (a *App) reminderTick() {
 				if now.Sub(next) > 6*time.Hour {
 					continue
 				}
-			case every > 0 && t.Avisos <= maxInsists && now.Sub(time.UnixMilli(t.Avisado)) >= time.Duration(every)*time.Minute:
+			case every > 0 && now.Sub(next) <= insistWindow && now.Sub(time.UnixMilli(t.Avisado)) >= time.Duration(every*60*1000)*time.Millisecond-2*time.Second:
 			default:
 				continue
 			}
@@ -633,4 +636,17 @@ func morningSummary(ts []Tarea, today string) string {
 		out += fmt.Sprintf("Y %d atrasada%s.", len(vencidas), map[bool]string{true: "", false: "s"}[len(vencidas) == 1])
 	}
 	return out
+}
+
+// migrateInsist: el valor por defecto pasó de 10 minutos a 1 minuto. Se aplica una sola vez.
+func (a *App) migrateInsist() {
+	if a.store.GetConfig("mig_insist_1min") != "" {
+		return
+	}
+	for _, u := range a.store.ListUsers() {
+		if u.Ajustes.Insistir == 10 {
+			a.store.UpdateUser(u.ID, func(x *User) { x.Ajustes.Insistir = 1 })
+		}
+	}
+	a.store.SetConfig("mig_insist_1min", "1")
 }

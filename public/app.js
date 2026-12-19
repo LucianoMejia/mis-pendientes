@@ -424,7 +424,7 @@ function renderQuickChips() {
   if (p.lista) { const l = listOf(p.lista); chip(ICONS.svg(lIcon(l)), l.nombre); box.lastChild.style.cssText = 'background:' + l.color + ';color:#fff'; }
   if (p.subtareas.length) chip(ICON.steps, p.subtareas.length + (p.subtareas.length === 1 ? ' paso' : ' pasos'));
   if (p.notas) chip('<svg viewBox="0 0 24 24"><path d="M4 4h16v12l-4 4H4z"/><path d="M8 9h8M8 13h5"/></svg>', 'Nota');
-  if (p.insistir === 0) chip(ICON.snooze, 'Sin insistir'); else if (p.insistir > 0) chip(ICON.snooze, 'Insiste cada ' + p.insistir + ' min');
+  if (p.insistir === 0) chip(ICON.snooze, 'Sin insistir'); else if (p.insistir > 0) chip(ICON.snooze, 'Insiste ' + insistLabel(p.insistir).toLowerCase());
   box.hidden = !box.childNodes.length;
 }
 $('qText').addEventListener('input', renderQuickChips);
@@ -479,7 +479,7 @@ function openTask(t) {
   $('tkT').textContent = t ? 'Editar tarea' : 'Nueva tarea';
   $('tkTitulo').value = t?.titulo || $('qText').value.trim();
   $('tkFecha').value = t?.fecha || ''; $('tkHora').value = t?.hora || '';
-  $('tkRep').value = t?.repetir || ''; $('tkIns').value = String(t?.insistir ?? -1);
+  $('tkRep').value = t?.repetir || ''; setInsistSelect($('tkIns'), t?.insistir ?? -1);
   const sel = $('tkLista'); sel.textContent = '';
   for (const l of S.aj.listas) { const o = el('option', null, l.nombre); o.value = l.id; sel.append(o); }
   sel.value = t?.lista || defaultList() || S.aj.listas[0]?.id || '';
@@ -539,6 +539,22 @@ $('dockBar').onclick = (e) => { const b = e.target.closest('button'); if (b) go(
 $('searchBtn').onclick = () => { go('listas'); $('searchRow').hidden = false; S.lista = 'todas'; renderListas(); $('fQ').focus(); };
 $('fQ').addEventListener('input', () => { S.q = $('fQ').value; renderListas(); });
 
+/* ================= insistir: cualquier intervalo ================= */
+const insistLabel = (m) => (m < 1 ? 'Cada ' + Math.round(m * 60) + ' s' : m === 1 ? 'Cada minuto' : m >= 60 && m % 60 === 0 ? 'Cada ' + (m / 60 === 1 ? 'hora' : m / 60 + ' horas') : m > 60 ? 'Cada ' + Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : 'Cada ' + m + ' min');
+function setInsistSelect(sel, v) {
+  v = String(v);
+  if (![...sel.options].some((o) => o.value === v)) { const o = el('option', 'cust', insistLabel(Number(v))); o.value = v; sel.insertBefore(o, sel.querySelector('option[value=custom]')); }
+  sel.value = v; sel.dataset.prev = v;
+}
+async function askInsist(sel) {
+  const toMin = (x) => { const t = String(x).toLowerCase().replace(',', '.').trim(); const n = parseFloat(t); if (!(n > 0)) return NaN; return /s/.test(t) && !/min/.test(t) ? Math.round(n / 30) / 2 : /h/.test(t) ? n * 60 : Math.round(n * 2) / 2; };
+  const r = await dialog({ title: 'Insistir cada…', text: 'Escribe cada cuánto quieres que vuelva a avisarte: en minutos (3, 7, 45, 90), en segundos («30 s») o en horas («2 h»). Mínimo 30 segundos, máximo 24 horas.', ok: 'Listo', fields: [{ id: 'm', label: 'Cada', placeholder: 'Ej. 3, 30 s, 2 h' }],
+    submit: async (v) => { const n = toMin(v.m); if (!(n >= 0.5 && n <= 1440)) return 'Escribe un intervalo entre 30 segundos y 24 horas.'; } });
+  if (!r) { sel.value = sel.dataset.prev || sel.options[0].value; return null; }
+  const n = toMin(r.m); setInsistSelect(sel, n); return n;
+}
+$('tkIns').addEventListener('change', () => { if ($('tkIns').value === 'custom') askInsist($('tkIns')); else $('tkIns').dataset.prev = $('tkIns').value; });
+
 /* ================= ajustes ================= */
 async function saveAj(patch) { try { S.aj = await api('PUT', '/ajustes', patch); $('setHint').textContent = 'Guardado.'; } catch (e) { $('setHint').textContent = e.message; } render(); fillSettings(); }
 const horaOpt = (h) => (h === 0 ? '12:00 a. m.' : h === 12 ? '12:00 m.' : (h % 12) + ':00 ' + (h < 12 ? 'a. m.' : 'p. m.'));
@@ -551,13 +567,13 @@ const horaOpt = (h) => (h === 0 ? '12:00 a. m.' : h === 12 ? '12:00 m.' : (h % 1
 })();
 function fillSettings() {
   $('lockMin').value = String(S.aj.bloqueo || 5);
-  $('insist').value = String(S.aj.insistir ?? 10);
+  setInsistSelect($('insist'), S.aj.insistir ?? 1);
   $('resumen').value = String(S.aj.resumen ?? 7);
   $('silA').value = String(S.aj.silencio?.[0] ?? 22); $('silB').value = String(S.aj.silencio?.[1] ?? 6);
   drawListsEditor();
 }
 $('lockMin').onchange = (e) => saveAj({ bloqueo: Number(e.target.value) });
-$('insist').onchange = (e) => saveAj({ insistir: Number(e.target.value) });
+$('insist').onchange = async (e) => { let v = e.target.value; if (v === 'custom') { v = await askInsist(e.target); if (v == null) return; } saveAj({ insistir: Number(v) }); };
 $('resumen').onchange = (e) => saveAj({ resumen: Number(e.target.value) });
 $('silA').onchange = $('silB').onchange = () => saveAj({ silencio: [Number($('silA').value), Number($('silB').value)] });
 const COLORS = ['#0071E3', '#FF9F0A', '#AF52DE', '#34C759', '#FF375F', '#30B0C7', '#5E5CE6', '#A2845E', '#8E8E93'];
@@ -894,7 +910,7 @@ async function refreshPushUi() {
   if (!pushSupported()) { pushBanner(isIOS && !standalone(), 'En iPhone, para recibir avisos con la app cerrada: toca Compartir → «Agregar a inicio» y ábrela desde ahí.'); btn.disabled = true; note.textContent = isIOS && !standalone() ? 'En iPhone: primero agrégala a la pantalla de inicio (Compartir → Agregar a inicio) y ábrela desde ahí.' : 'Este navegador no admite notificaciones.'; return; }
   const sub = await currentSub().catch(() => null);
   pushOn = !!sub;
-  pushBanner(!sub && Notification.permission !== 'denied', 'Activa las notificaciones para que te avise a la hora aunque la app esté cerrada.');
+  pushBanner(!sub && Notification.permission !== 'denied', 'Activa las notificaciones para que te avise a la hora, aunque la app esté cerrada.');
   if (Notification.permission === 'denied') { pushBanner(true, 'Las notificaciones están bloqueadas: toca el candado junto a la dirección → Permisos → Notificaciones → Permitir.'); btn.disabled = true; note.textContent = 'Bloqueadas en este navegador. Actívalas en los permisos del sitio.'; return; }
   btn.disabled = false; btn.textContent = sub ? 'Probar' : 'Activar';
   note.textContent = sub ? 'Activadas en este equipo.' : 'Para que te avise a la hora, aunque la app esté cerrada.';
@@ -929,6 +945,8 @@ const NUMWORDS = { cero: 0, uno: 1, una: 1, un: 1, dos: 2, tres: 3, cuatro: 4, c
 function cleanSpeech(t) {
   let s = String(t).replace(/[¡!]/g, ' ').replace(/\s+/g, ' ').trim();
   s = s.replace(/^(?:eh+|em+|este|bueno|ok|oye|okey|a ver|mira)[,\s]+/i, '');
+  // Puntuación dicha en voz: «coma», «punto», «dos puntos».
+  s = s.replace(/\s+punto y coma\s+/gi, '; ').replace(/\s+dos puntos\s*/gi, ': ').replace(/\s+coma\s+/gi, ', ').replace(/\s+punto(?: y aparte| y seguido)?(?:\s+|$)/gi, '. ');
   // «a las ocho y media», «a las tres de la tarde», «el veinticinco de diciembre», «en veinte minutos»
   const plainW = (w) => w.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   // «cuarenta y cinco» → «45»

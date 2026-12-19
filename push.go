@@ -237,7 +237,7 @@ func (p *Pusher) SendMsg(uid int64, m PushMsg) int {
 
 func (a *App) startScheduler(stop <-chan struct{}) {
 	go func() {
-		t := time.NewTicker(20 * time.Second)
+		t := time.NewTicker(10 * time.Second)
 		defer t.Stop()
 		for {
 			select {

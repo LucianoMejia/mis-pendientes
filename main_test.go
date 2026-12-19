@@ -502,8 +502,16 @@ func TestTareasFlow(t *testing.T) {
 	expect(t, s, 403, "token alterado")
 
 	// Ajustes y listas.
-	s, aj, _, _ := c.do("PUT", "/api/ajustes", map[string]any{"insistir": 7})
-	expect(t, s, 400, "intervalo raro")
+	s, aj, _, _ := c.do("PUT", "/api/ajustes", map[string]any{"insistir": 2000})
+	expect(t, s, 400, "intervalo de más de un día")
+	s, _, _, _ = c.do("PUT", "/api/ajustes", map[string]any{"insistir": 7})
+	expect(t, s, 200, "intervalo libre de 7 minutos")
+	s, aj2, _, _ := c.do("PUT", "/api/ajustes", map[string]any{"insistir": 0.5})
+	if s != 200 || aj2["insistir"].(float64) != 0.5 {
+		t.Fatal("30 segundos", s, aj2)
+	}
+	s, _, _, _ = c.do("PUT", "/api/ajustes", map[string]any{"insistir": 0.2})
+	expect(t, s, 400, "menos de 30 segundos")
 	s, aj, _, _ = c.do("PUT", "/api/ajustes", map[string]any{"insistir": 15, "resumen": 6, "silencio": []int{23, 7}, "listas": []map[string]any{{"nombre": "Universidad", "color": "#FF0000"}, {"nombre": ""}}})
 	expect(t, s, 200, "ajustes")
 	if aj["insistir"].(float64) != 15 || len(aj["listas"].([]any)) != 1 {
