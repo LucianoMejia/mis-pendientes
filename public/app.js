@@ -308,7 +308,7 @@ function renderListas() {
 }
 function render() {
   if (!S.me) return;
-  renderHoy();
+  renderHoy(); renderSuggestions();
   if (S.tab === 'prox') renderProx();
   if (S.tab === 'listas') renderListas();
   renderQuickChips();
@@ -317,6 +317,80 @@ setInterval(() => { if (S.me && !S.locked && !document.hidden) render(); }, 6000
 
 // La pista de ejemplo se esconde en el celular hasta que escribes; los mensajes reales siempre se ven.
 new MutationObserver(() => $('hint').classList.remove('idle')).observe($('hint'), { childList: true, characterData: true, subtree: true });
+
+
+/* ================= sugerencias ================= */
+// Ideas de tareas según la hora, el día, el mes, tus listas y lo que sueles hacer. Un toque y se agregan.
+const SUG_DISMISS = (() => { try { return JSON.parse(localStorage.getItem('mp_sugx') || '{}'); } catch { return {}; } })();
+let sugSeed = 0;
+function sugPool() {
+  const now = new Date(), h = now.getHours(), dow = now.getDay(), d = now.getDate(), m = now.getMonth();
+  const has = (n) => S.aj.listas.find((l) => MPParse.plain(l.nombre).includes(n));
+  const P = [];
+  const add = (txt, why, icon, w = 1) => P.push({ txt, why, icon, w });
+  // Hora del día
+  if (h < 11) { add('Planear el día hoy a las 9', 'Empieza la mañana con orden', 'calendario', 2); add('Tomar agua cada 2 horas', 'Para no olvidarte de hidratarte', 'salud'); }
+  if (h >= 11 && h < 15) add('Almorzar hoy a la 1 de la tarde', 'Que no se te pase la hora', 'comida');
+  if (h >= 17) { add('Dejar lista la ropa del otro día esta noche', 'Mañana arrancas más rápido', 'ropa', 2); add('Dejar el celular cargando hoy a las 10 de la noche', 'Para no quedarte sin batería', 'ideas'); add('Sacar la basura esta noche', 'Antes de que pase el camión', 'casa'); }
+  if (h >= 20) add('Revisar los pendientes del otro día hoy a las 9 de la noche', 'Así no te toma por sorpresa', 'calendario', 2);
+  // Día de la semana
+  if (dow === 0) { add('Planear la semana hoy a las 7 de la noche', 'Domingo: buen día para organizarte', 'calendario', 3); add('Llamar a la familia hoy a las 5', 'Un rato para los tuyos', 'familia', 2); }
+  if (dow === 5 || dow === 6) add('Hacer mercado el sábado' + (has('mercado') ? ' en la lista mercado' : '') + ' con los pasos frutas, verduras, carne y aseo', 'Fin de semana de compras', 'mercado', 2);
+  if (dow >= 1 && dow <= 5) add('Revisar el correo de lunes a viernes a las 8 de la mañana' + (has('trabajo') ? ' en la lista trabajo' : ''), 'Rutina de días hábiles', 'trabajo');
+  if (dow === 6) add('Limpiar la casa el sábado primer paso barrer segundo paso trapear último paso sacar la basura', 'Sábado de aseo', 'casa', 2);
+  // Mes
+  if (d >= 24 || d <= 3) { add('Pagar el arriendo el 1 de cada mes, es urgente', 'Se acerca fin de mes', 'casa', 3); add('Pagar los servicios el 5 de cada mes', 'Luz, agua, gas e internet', 'servicios', 2); add('Revisar el presupuesto en Mis cuentas el 1 de cada mes', 'Cierra el mes con tus números claros', 'dinero', 2); }
+  if (d >= 10 && d <= 15) add('Pagar la tarjeta de crédito el 15 de cada mes, es urgente', 'Evita intereses de mora', 'dinero', 2);
+  if (m === 11) { add('Comprar los regalos de Navidad el sábado', 'Diciembre', 'regalo', d < 24 ? 3 : 0); add('Planear la cena de fin de año el 28 de diciembre', 'Diciembre', 'estrella', d < 30 ? 2 : 0); }
+  if (m === 0 && d < 20) add('Hacer los propósitos del año hoy a las 8 de la noche', 'Año nuevo', 'estrella', 2);
+  // Salud y hogar (siempre útiles)
+  add('Tomar la pastilla todos los días a las 8 de la noche', 'Si tomas algún medicamento', 'salud');
+  add('Hacer ejercicio de lunes a viernes a las 6 de la mañana', 'Pequeños hábitos', 'gym');
+  add('Regar las plantas todos los sábados a las 9', 'Para que no se sequen', 'planta');
+  add('Llamar a mamá el domingo', 'Un detalle que cuenta', 'corazon');
+  add('Pedir cita médica de control', 'Una vez al año', 'salud');
+  add('Renovar el SOAT del carro', 'Si tienes vehículo', 'carro');
+  // Listas propias
+  for (const l of S.aj.listas) {
+    const n = MPParse.plain(l.nombre);
+    if (/univers|estudi|colegio|clase/.test(n)) add('Estudiar para el examen mañana a las 7 de la noche en la lista ' + l.nombre, 'Para tu lista ' + l.nombre, 'estudio', 2);
+    if (/gym|gimnas|ejerc/.test(n)) add('Ir al gimnasio de lunes a viernes a las 6 en la lista ' + l.nombre, 'Para tu lista ' + l.nombre, 'gym', 2);
+    if (/mascot|perro|gato/.test(n)) add('Comprar comida para la mascota el sábado en la lista ' + l.nombre, 'Para tu lista ' + l.nombre, 'mascota', 2);
+  }
+  // Lo que sueles hacer: tareas completadas antes que hoy no están pendientes.
+  const seen = new Map();
+  for (const t of S.tasks) if (t.hecha && t.hechaEn && Date.now() - t.hechaEn > 2 * 86400000 && Date.now() - t.hechaEn < 60 * 86400000) seen.set(MPParse.plain(t.titulo), t);
+  for (const [, t] of seen) add(t.titulo + (t.hora ? ' mañana a las ' + t.hora : ' mañana') + (t.lista ? ' en la lista ' + listOf(t.lista).nombre : ''), 'Lo hiciste el ' + new Date(t.hechaEn).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' }) + '. ¿Otra vez?', lIcon(listOf(t.lista)), 3);
+  return P;
+}
+function renderSuggestions() {
+  const box = $('sugList'); if (!box) return;
+  const pend = S.tasks.filter((t) => !t.hecha).map((t) => MPParse.plain(t.titulo));
+  const now = new Date();
+  let pool = sugPool().map((x) => ({ ...x, p: MPParse.parse(x.txt, now, S.aj.listas) }))
+    .filter((x) => x.w > 0 && x.p.titulo && !SUG_DISMISS[MPParse.plain(x.p.titulo)] && !pend.some((t) => t.includes(MPParse.plain(x.p.titulo)) || MPParse.plain(x.p.titulo).includes(t)));
+  // Orden estable por peso, con rotación al pedir «Otras ideas».
+  pool.sort((a, b) => b.w - a.w || a.txt.localeCompare(b.txt));
+  const n = 4, start = pool.length ? (sugSeed * n) % pool.length : 0;
+  const pick = pool.slice(start, start + n).concat(start + n > pool.length ? pool.slice(0, Math.max(0, start + n - pool.length)) : []).slice(0, Math.min(n, pool.length));
+  box.textContent = '';
+  $('sugCard').hidden = !pick.length;
+  for (const x of pick) {
+    const li = el('li', 'sug');
+    const l = x.p.lista ? listOf(x.p.lista) : null;
+    li.append(ICONS.badge(l ? lIcon(l) : x.icon, l ? l.color : '#FF7A2E', 'sm'));
+    const tx = el('div', 'sx'); tx.append(el('b', null, x.p.titulo));
+    const meta = [x.p.fecha ? dayLabel(x.p.fecha) + (x.p.hora ? ' · ' + hora12(x.p.hora) : '') : '', x.p.repetir ? REP[x.p.repetir] : '', x.p.subtareas.length ? x.p.subtareas.length + ' pasos' : '', x.p.prioridad === 2 ? 'urgente' : ''].filter(Boolean).join(' · ');
+    tx.append(el('small', null, meta ? meta + ' — ' + x.why : x.why)); li.append(tx);
+    const ok = el('button', 'ib sadd'); ok.type = 'button'; ok.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>'; ok.setAttribute('aria-label', 'Agregar ' + x.p.titulo);
+    ok.onclick = async () => { ok.disabled = true; try { await addFromText(x.txt); } catch (e) { toast(e.message); } renderSuggestions(); };
+    const no = el('button', 'ib sno'); no.type = 'button'; no.innerHTML = ICON.x; no.setAttribute('aria-label', 'No me interesa');
+    no.onclick = () => { SUG_DISMISS[MPParse.plain(x.p.titulo)] = Date.now(); try { localStorage.setItem('mp_sugx', JSON.stringify(SUG_DISMISS)); } catch {} renderSuggestions(); };
+    li.append(ok, no); box.append(li);
+  }
+}
+$('sugMore').onclick = () => { sugSeed++; renderSuggestions(); };
+$('sugEdit').onclick = () => { $('qText').value = ''; $('qText').focus(); $('hint').textContent = 'Escribe o dicta tu propia tarea: «mañana a las 8 pagar el arriendo».'; };
 
 /* ================= alarma con la app abierta ================= */
 // Con la app abierta: campanita propia, vibración y un aviso grande a la hora exacta.
