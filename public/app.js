@@ -781,6 +781,7 @@ $('learnReset').onclick = async () => {
 // ¿Pregunta por sus tareas? «qué tengo mañana», «tareas del viernes», «qué hay esta semana», «qué tengo atrasado».
 function isQuery(text) {
   const p = MPParse.plain(text).replace(/[¿?¡!.,]/g, ' ').trim();
+  if (/^(?:y\s+)?(?:tengo|hay|me queda|me quedan|quedan?)\s+(?:algo|alguna|algun|pendientes?|cosas?|tareas?|nada)\b/.test(p) || /^(?:cuantas?|cuantos)\b/.test(p)) return true;
   return /^(?:y\s+)?(?:que|cuales|cuantas|cuantos|dime|muestrame|leeme|lee|ver|mis)\b/.test(p) && /\b(tengo|hay|toca|tareas?|pendientes?|cosas|recordatorios?|agenda|atrasad[oa]s?|programado)\b/.test(p)
     || /^(?:tareas|pendientes|agenda)\s+(?:de|del|para)\b/.test(p) || /^resumen\b/.test(p);
 }
@@ -803,6 +804,15 @@ function answerQuery(text) {
     if (/(fin de semana|finde)/.test(p)) { const sat = dow === 6 ? d0 : dow === 0 ? addDays(d0, -1) : addDays(d0, 6 - dow); return [dow === 0 ? d0 : sat, addDays(sat, 1), 'Fin de semana', 'el fin de semana']; }
     if (/(proximo mes|mes que viene|siguiente mes)/.test(p)) { const a = new Date(d0.getFullYear(), d0.getMonth() + 1, 1); return [a, new Date(a.getFullYear(), a.getMonth() + 1, 0), 'El próximo mes', 'el próximo mes']; }
     if (/(este mes|lo que queda del mes|resto del mes)/.test(p)) return [d0, new Date(d0.getFullYear(), d0.getMonth() + 1, 0), 'Este mes', 'lo que queda del mes'];
+    if (/(proximo ano|ano que viene|siguiente ano)/.test(p)) { const y = d0.getFullYear() + 1; return [new Date(y, 0, 1), new Date(y, 11, 31), 'El próximo año', 'el próximo año']; }
+    if (/(este ano|lo que queda del ano|resto del ano)/.test(p)) return [d0, new Date(d0.getFullYear(), 11, 31), 'Este año', 'lo que queda del año'];
+    const MESN = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    const mm = new RegExp('\\b(' + MESN.join('|') + ')\\b(?!\\s*(?:de|del)?\\s*\\d{1,2}\\b)').exec(p);
+    if (mm && !/\b\d{1,2} de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)/.test(p)) {
+      const mo = MESN.indexOf(mm[1]); const y = d0.getFullYear() + (mo < d0.getMonth() ? 1 : 0);
+      const a = mo === d0.getMonth() && y === d0.getFullYear() ? d0 : new Date(y, mo, 1);
+      return [a, new Date(y, mo + 1, 0), 'En ' + mm[1], 'el mes de ' + mm[1]];
+    }
     const m = /proximos? (\d{1,2}|dos|tres|cuatro|cinco|seis|siete|diez|quince) dias/.exec(p) || /en (\d{1,2}|dos|tres|cuatro|cinco|seis|siete|diez|quince) dias/.exec(p);
     if (m) { const n = { dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, diez: 10, quince: 15 }[m[1]] || Number(m[1]); return [d0, addDays(d0, n), 'Próximos ' + n + ' días', 'los próximos ' + n + ' días']; }
     return null;
@@ -860,21 +870,33 @@ const lower1 = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 function spokenAnswer(ans) {
   const it = ans.items || [];
   if (!it.length) return [ans.texto.replace(/¡Bien!/, 'Bien hecho.')];
-  const out = [];
-  const head = ans.titulo === 'Atrasadas' ? 'Tienes ' + it.length + (it.length === 1 ? ' tarea atrasada.' : ' tareas atrasadas.')
-    : (ans.lbl ? 'Para ' + ans.lbl : ans.titulo.startsWith('Lista') ? 'En ' + ans.titulo.replace(/^Lista /, '') : 'Para ' + lower1(ans.titulo)) + (it.length === 1 ? ' tienes una cosa.' : ' tienes ' + it.length + ' cosas.');
-  out.push(head);
-  let lastDay = '';
-  it.slice(0, 8).forEach((t, i) => {
+  const t0 = today();
+  const isToday = ans.titulo === 'Hoy';
+  const late = isToday ? it.filter((t) => t.fecha && t.fecha < t0) : [];
+  const own = isToday ? it.filter((t) => !(t.fecha && t.fecha < t0)) : it;
+  const multiDay = !!ans.lbl || ans.titulo === 'Atrasadas' || ans.titulo.startsWith('Lista');
+  const dayWord = (f) => { const l = dayLabel(f); return /^\d/.test(l) ? 'el ' + l.replace(/^(\d+) (\w+)\.?(?: (\d{4}))?$/, (m, d, mo, y) => d + ' de ' + ({ ene: 'enero', feb: 'febrero', mar: 'marzo', abr: 'abril', may: 'mayo', jun: 'junio', jul: 'julio', ago: 'agosto', sep: 'septiembre', oct: 'octubre', nov: 'noviembre', dic: 'diciembre' }[mo] || mo) + (y ? ' de ' + y : '')) : l.toLowerCase(); };
+  const phrase = (t, withDay) => {
     let s = '';
-    if (ans.withDay && t.fecha && t.fecha !== lastDay) { s += dayLabel(t.fecha).replace(/^(\d+) (\w+)/, 'el $1 de $2') + ', '; lastDay = t.fecha; }
+    if (withDay && t.fecha) s += dayWord(t.fecha) + ', ';
     if (t.hora) s += horaHablada(t.hora) + ', ';
-    s += lower1(t.titulo);
-    if (t.prioridad === 2) s += ', que es urgente';
-    out.push((i === 0 ? '' : i === Math.min(it.length, 8) - 1 && it.length > 1 ? 'Y por último, ' : '') + s.charAt(0).toUpperCase() + s.slice(1) + '.');
+    s += lower1(t.titulo) + (t.prioridad === 2 ? ', que es urgente' : '');
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  };
+  const out = [];
+  const where = ans.lbl ? 'Para ' + ans.lbl : ans.titulo.startsWith('Lista') ? 'En ' + ans.titulo.replace(/^Lista /, '') : ans.titulo === 'Atrasadas' ? '' : 'Para ' + lower1(ans.titulo);
+  if (ans.titulo === 'Atrasadas') out.push('Tienes ' + (own.length === 1 ? 'una tarea atrasada.' : own.length + ' tareas atrasadas.'));
+  else if (own.length) out.push(where + (own.length === 1 ? ' tienes una cosa.' : ' tienes ' + own.length + ' cosas.'));
+  else if (isToday) out.push('Para hoy no tienes nada nuevo.');
+  let lastDay = '';
+  own.slice(0, 8).forEach((t, i) => {
+    const showDay = multiDay && t.fecha && t.fecha !== lastDay; if (showDay) lastDay = t.fecha;
+    const p = phrase(t, showDay);
+    out.push(i > 0 && i === Math.min(own.length, 8) - 1 ? 'Y por último, ' + lower1(p) + '.' : p + '.');
   });
-  if (it.length > 8) out.push('Y ' + (it.length - 8) + ' más que puedes ver en la pantalla.');
-  return out.map((x) => x.replace(/^Y por último, (.)/, (m, c) => 'Y por último, ' + c.toLowerCase()));
+  if (own.length > 8) out.push('Y ' + (own.length - 8) + ' más que ves en la pantalla.');
+  if (late.length) out.push('Además, tienes ' + (late.length === 1 ? 'una atrasada: ' : late.length + ' atrasadas. La primera: ') + lower1(late[0].titulo) + ', de ' + dayWord(late[0].fecha) + '.');
+  return out;
 }
 let voicePick = null;
 function pickVoice() {

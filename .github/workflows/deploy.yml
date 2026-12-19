@@ -25,6 +25,8 @@ jobs:
           cache: false
       - run: go vet ./...
       - run: go test -race -count=1 ./...
+      - name: Frases en español
+        run: node tests/frases.test.js
 
   compilar:
     needs: pruebas

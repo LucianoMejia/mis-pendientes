@@ -29,10 +29,10 @@
       return true;
     };
     const out = { fecha: '', hora: '', repetir: '', prioridad: 0, lista: '', notas: '', subtareas: [], insistir: -1 };
-    let date = null, hour = null, minute = 0, ampm = '';
+    let date = null, hour = null, minute = 0, ampm = '', partDefault = null, pendingEl = false, yearHint = 0;
 
     // Frases para empezar que no son parte de la tarea.
-    const LEAD = /^[\s,.:;]*(?:por favor\s+|oye\s+|porfa\s+)?(?:(?:necesito|quiero|me gustaria)\s+que\s+(?:me\s+)?(?:recuerdes|avises|anotes|pongas|agregues|crees)\s*|(?:que\s+)?(?:me\s+)?(?:recuerdame|recuerdeme|recordarme|recordar|acuerdame|avisame|avisarme|avise|avises|recuerdes|recuerde)\s*|no (?:me )?(?:dejes |dejen )?olvidar\s*|(?:crea|crear|creame|añade|anade|añadir|anadir|agrega|agregar|agregame|anota|anotar|apunta|apuntar|pon|ponme|poner|programa|programame|haz|hazme|guarda|guardame|ponlo|ponla|agregalo|agregala|anadelo|anadela)\s+(?:me\s+)?(?:(?:una|un|la|el|esta|este|nueva|nuevo)\s+)?(?:(?:tarea|recordatorio|alarma|pendiente|aviso|nota)\s+)?(?:(?:llamad[ao]|que diga|que dice|de|para|que)\s+)?|(?:tarea|recordatorio|pendiente|alarma|aviso)\s*[:,-]\s*|tengo que\s+|debo\s+|hay que\s+)/;
+    const LEAD = /^[\s,.:;]*(?:por favor\s+|oye\s+|porfa\s+)?(?:(?:necesito|quiero|me gustaria)\s+que\s+(?:me\s+)?(?:recuerdes|avises|anotes|pongas|agregues|crees)\s*|(?:que\s+)?(?:me\s+)?(?:recuerdame|recuerdeme|recordarme|recordar|acuerdame|avisame|avisarme|avise|avises|recuerdes|recuerde)\s*|no (?:me )?(?:dejes |dejen )?olvidar\s*|(?:crea|crear|creame|añade|anade|añadir|anadir|agrega|agregar|agregame|anota|anotar|apunta|apuntar|pon|ponme|poner|programa|programame|haz|hazme|guarda|guardame|ponlo|ponla|agregalo|agregala|anadelo|anadela)\s+(?:me\s+)?(?:(?:una|un|la|el|esta|este|nueva|nuevo)\s+)?(?:(?:tarea|recordatorio|alarma|pendiente|aviso|nota)\s+)?(?:(?:llamad[ao]|que diga|que dice|de|para(?!\s+las?\b)|que)\s+)?|(?:tarea|recordatorio|pendiente|alarma|aviso)\s*[:,-]\s*|tengo que\s+|tengo (?=(?:una |un )?(?:cita|reunion|clase|examen|turno|consulta|entrevista|vuelo|partido|control|junta|evento)\b)|debo\s+|hay que\s+)/;
     for (let k = 0; k < 4; k++) if (!take(LEAD, () => {})) break;
 
     // Notas y pasos: lo que viene después de «nota…» o «pasos…» (hasta la otra palabra clave).
@@ -87,6 +87,7 @@
 
     // Repeticiones.
     take(/\b(?:todos los dias|cada dia|diariamente|a diario)\b/, () => { out.repetir = 'diario'; });
+    take(/\b(?:todas las|cada) (noches?|mananas?|tardes?|madrugadas?)\b/, (m) => { out.repetir = 'diario'; partDefault = { noche: 20, manana: 7, tarde: 15, madrugada: 5 }[m[1].replace(/s$/, '')]; });
     take(/\b(?:entre semana|de lunes a viernes|los dias (?:habiles|laborables)|dias habiles)\b/, () => { out.repetir = 'laborables'; });
     take(/\b(?:todos los|cada) (lunes|martes|miercoles|jueves|viernes|sabados?|domingos?)\b/, (m) => {
       out.repetir = 'semanal';
@@ -122,6 +123,29 @@
     take(/\b(?:en|dentro de) (?:un rato|un ratico|un momento)\b/, () => { const t = new Date(now.getTime() + 30 * 60000); date = t; hour = t.getHours(); minute = t.getMinutes(); ampm = '24'; });
 
     // Días con nombre.
+    // Plazos y periodos: «la próxima semana», «el fin de semana», «a fin de mes», «el próximo mes», «antes del viernes».
+    take(/\b(?:para |durante |en )?(?:la |esta )?(?:proxima semana|semana que viene|siguiente semana)\b/, () => { let d = addDays(now, 1); for (let i = 0; i < 7 && d.getDay() !== 1; i++) d = addDays(d, 1); date = d; });
+    take(/\b(?:para |en )?(?:el |este |ese )?(?:fin de semana|finde)\b/, () => { if (now.getDay() === 6 || now.getDay() === 0) date = new Date(now); else { let d = addDays(now, 1); while (d.getDay() !== 6) d = addDays(d, 1); date = d; } });
+    take(/\b(?:a |para |al )?(?:fin|final|finales|ultimo dia) de(?:l)? mes\b/, () => { date = new Date(now.getFullYear(), now.getMonth() + 1, 0); });
+    take(/\b(?:a |para )?(?:principio|principios|inicio|comienzo) de(?:l)? (?:mes|proximo mes)\b/, () => { date = new Date(now.getFullYear(), now.getMonth() + 1, 1); });
+    take(/\b(?:el |para el |en el )?(?:proximo mes|mes que viene|siguiente mes)\b/, () => { date = new Date(now.getFullYear(), now.getMonth() + 1, 1); });
+    take(/\b(?:antes (?:del?|de el)|hasta el|a mas tardar el|maximo el|plazo el|vence el) (?=(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo|\d{1,2}\b))/, () => { pendingEl = true; });
+    take(/\bantes de (?:que termine|acabar) (?:el dia|la semana)\b/, (m) => { if (/semana/.test(m[0])) { let d = new Date(now); while (d.getDay() !== 5 && d.getDay() !== 6) d = addDays(d, 1); date = d; } else { date = new Date(now); if (hour == null) { hour = 18; ampm = '24'; } } });
+    // Años, décadas, siglos y milenios.
+    const NUMY = { un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, veinte: 20, cien: 100, mil: 1000 };
+    const ny = (w) => (/^\d+$/.test(w) ? Number(w) : NUMY[w]);
+    take(/\b(?:en |para |durante )?(?:el )?(?:proximo|siguiente) milenio\b/, () => { date = new Date(Math.floor(now.getFullYear() / 1000) * 1000 + 1001, 0, 1); });
+    take(/\b(?:en |para )?(?:el )?(?:proximo|siguiente) siglo\b/, () => { date = new Date(Math.floor(now.getFullYear() / 100) * 100 + 101, 0, 1); });
+    take(/\b(?:en |para )?(?:la )?(?:proxima|siguiente) decada\b/, () => { date = new Date(Math.floor(now.getFullYear() / 10) * 10 + 10, 0, 1); });
+    take(/\b(?:en |para |durante |del |de )?(?:el )?(?:proximo ano|ano que viene|siguiente ano|ano entrante)\b/, () => { yearHint = now.getFullYear() + 1; if (!date) date = new Date(yearHint, 0, 1); });
+    take(/\b(?:en|dentro de) (\d{1,4}|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|veinte|cien|mil) (anos?|decadas?|siglos?|milenios?|meses|mes)\b/, (m) => {
+      const n = ny(m[1]); if (!n) return false;
+      const k = m[2], d = new Date(now);
+      if (/^mes/.test(k)) d.setMonth(d.getMonth() + n); else d.setFullYear(d.getFullYear() + n * (/^dec/.test(k) ? 10 : /^sig/.test(k) ? 100 : /^mil/.test(k) ? 1000 : 1));
+      if (d.getFullYear() > 9999) return false; date = d;
+    });
+    take(/\b(?:en )?(?:el )?ano (\d{4})\b/, (m) => { const y = Number(m[1]); if (y < now.getFullYear()) return false; date = new Date(y, 0, 1); });
+    take(/\ben (\d{4})\b/, (m) => { const y = Number(m[1]); if (y < now.getFullYear() || y > 9999) return false; date = new Date(y, 0, 1); });
     take(/\bpasado manana\b/, () => { date = addDays(now, 2); });
     take(/\b(?:antier|anteayer)\b/, () => { date = addDays(now, -2); });
     take(/\bayer\b/, () => { date = addDays(now, -1); });
@@ -147,10 +171,16 @@
     // «el 25 de diciembre», «25 de diciembre», «el 3».
     take(/\b(?:el )?(\d{1,2}) de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?: (?:de |del )?(\d{4}))?\b/, (m) => {
       const d0 = Number(m[1]), mo = MESES[m[2]] - 1;
-      let y = m[3] ? Number(m[3]) : now.getFullYear();
+      let y = m[3] ? Number(m[3]) : yearHint || now.getFullYear();
       let d = new Date(y, mo, d0);
-      if (!m[3] && ymd(d) < ymd(now)) d = new Date(y + 1, mo, d0);
+      if (!m[3] && !yearHint && ymd(d) < ymd(now)) d = new Date(y + 1, mo, d0);
       date = d;
+    });
+    take(/\b(?:en|para|a|de|desde) (?:el mes de )?(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?: (?:de |del )?(\d{4}))?\b(?!\s+\d)/, (m) => {
+      if (date && !yearHint) return false;
+      const mo = MESES[m[1]] - 1; let y = m[2] ? Number(m[2]) : yearHint || now.getFullYear();
+      if (!m[2] && !yearHint && mo < now.getMonth()) y++;
+      date = mo === now.getMonth() && y === now.getFullYear() ? new Date(now) : new Date(y, mo, 1);
     });
     take(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/, (m) => {
       const d0 = Number(m[1]), mo = Number(m[2]) - 1; if (mo > 11 || d0 > 31) return false;
@@ -158,7 +188,7 @@
       let d = new Date(y, mo, d0); if (!m[3] && ymd(d) < ymd(now)) d = new Date(y + 1, mo, d0);
       date = d;
     });
-    take(/\b(?:el|este) (\d{1,2})\b(?! de)/, (m) => {
+    take(pendingEl ? /(?:\b(?:el|este) |^|\s)(\d{1,2})\b(?! de)/ : /\b(?:el|este) (\d{1,2})\b(?! de)/, (m) => {
       if (date) return false;
       const n = Number(m[1]); if (n < 1 || n > 31) return false;
       let d = new Date(now.getFullYear(), now.getMonth(), n);
@@ -187,7 +217,15 @@
       else if (ampm === 'am' && hour === 12) hour = 0;
       else if (!ampm && hour >= 1 && hour <= 6) hour += 12; // «a las 3» casi siempre es de la tarde
     }
+    // Expresiones de hora sin número.
+    if (hour == null) take(/\b(?:bien |muy )?temprano\b/, () => { hour = 7; minute = 0; ampm = '24'; });
+    if (hour == null) take(/\b(?:a |en la )?primera hora\b/, () => { hour = 8; minute = 0; ampm = '24'; });
+    if (hour == null) take(/\b(?:antes de (?:dormir|acostarme|irme a dormir|acostarse)|al acostarme|en la noche antes de dormir)\b/, () => { hour = 22; minute = 0; ampm = '24'; });
+    if (hour == null) take(/\b(?:al (?:final|terminar|acabar) (?:del|el) dia|al salir del trabajo|despues del trabajo)\b/, () => { hour = 18; minute = 0; ampm = '24'; });
+    if (hour == null) take(/\b(?:al despertar|al levantarme|apenas me levante)\b/, () => { hour = 6; minute = 30; ampm = '24'; });
     // Momentos del día sin hora exacta.
+    if (hour == null && partDefault != null) { hour = partDefault; minute = 0; ampm = '24'; }
+    else if (hour != null && partDefault != null && !ampm && hour < 12 && partDefault >= 15) hour += 12;
     if (hour == null) take(/\b(?:en|por) la (manana|tarde|noche)\b/, (m) => { hour = { manana: 8, tarde: 15, noche: 20 }[m[1]]; minute = 0; });
 
     if (hour != null) {
@@ -227,6 +265,7 @@
         .replace(/\s+(?:a|de|el|la|para|y|en|que|con|me)\s*$/i, '');
       if (title === before) break;
     }
+    if (!title && (out.hora || out.fecha)) title = out.hora ? 'Alarma' : 'Recordatorio';
     out.titulo = title ? title.charAt(0).toUpperCase() + title.slice(1) : '';
     return out;
   }

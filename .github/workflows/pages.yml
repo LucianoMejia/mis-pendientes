@@ -48,6 +48,8 @@ jobs:
           live="$(curl -fsS "https://$owner.github.io/$repo/config.json?t=$(date +%s)" 2>/dev/null | jq -r '.api // empty' || true)"
           echo "API: $url · publicada: ${live:-ninguna}"
           if [ "$live" = "$url" ] && [ "${{ github.event_name }}" = "schedule" ]; then echo "same=1" >> "$GITHUB_OUTPUT"; fi
+      - name: Frases en español
+        run: node tests/frases.test.js
       - name: Armar la página
         if: steps.api.outputs.same != '1'
         run: scripts/build-pages.sh "${{ steps.api.outputs.url }}"
