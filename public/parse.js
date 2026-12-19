@@ -57,24 +57,35 @@
       .map((x) => x.replace(/^(?:primero|segundo|tercero|cuarto|quinto|1|2|3|4|5|uno|dos|tres|cuatro|cinco)\s+/i, '').replace(/^(?:es|que)\s+/i, '').trim()).filter((x) => x.length > 1)
       .map((x) => x.charAt(0).toUpperCase() + x.slice(1)).slice(0, 20);
 
-    // Insistir: «insiste cada 3 minutos», «avísame cada 20 minutos», «que me insista cada hora», «sin insistir».
+    // Dos cosas distintas:
+    //  · Insistir = volver a avisar mientras NO la marques («insiste cada 2 minutos», «avísame cada 5 min hasta que lo haga»).
+    //  · Repetir la actividad = hacerla otra vez cada cierto tiempo («tomar agua cada hora», «repítela cada 30 minutos»).
     take(/[,;]?\s*(?:y\s+)?\b(?:no insistas|no me insistas|sin insistir|sin insistencia|avisame una sola vez|solo una vez|una sola vez)\b/, () => { out.insistir = 0; });
     const IN = '(\\d{1,4}|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|quince|veinte|treinta|cuarenta|cincuenta|media)';
+    const UNIT = '(?:\\s*(?:y media\\s*)?(minutos?|mins?|horas?|hrs?|segundos?|segs?|s)(?:\\s+y media)?)?';
     const toMin = (n, unit, half) => { let v = n === 'media' ? 0.5 : (/^\d+$/.test(n) ? Number(n) : NUM[n] ?? NaN); if (half) v += 0.5; if (/^h/.test(unit || '')) v *= 60; if (/^s/.test(unit || '')) v /= 60; return Math.round(v * 2) / 2; };
-    // «repítela cada 30 minutos», «que se repita cada hora»: una tarea que vuelve cada N minutos (5 min o más).
-    take(new RegExp('[,;]?\\s*(?:y\\s+)?\\b(?:que\\s+)?(?:se\\s+)?(?:repit\\w*|repet\\w*)\\s+cada\\s+(?:' + IN + '\\s*)?(?:y media\\s*)?(minutos?|mins?|horas?|hrs?)(?:\\s+y media)?\\b'), (m) => {
-      const v = toMin(m[1] || 'un', m[2], /y media/.test(m[0])); if (!(v >= 5 && v <= 720)) return false; out.cada = Math.round(v);
+    const val = (m) => toMin(m[1] || 'un', m[2] || (m[1] === 'media' ? 'hora' : 'min'), /y media/.test(m[0]));
+    const untilDone = /\b(?:hasta que (?:lo |la |me )?(?:haga|hagas|marque|marques|termine|cumpla|complete)\w*|si no (?:lo |la )?(?:hago|marco|he hecho)|mientras no (?:lo |la )?(?:haga|marque))\b/;
+    const nag = untilDone.test(s) || /\bhasta que\b/.test(s);
+    take(new RegExp('[,;]?\\s*(?:y\\s+|e\\s+)?' + untilDone.source.replace(/^\\b/, '\\b')), () => {});
+    // Verbos de insistir: siempre es insistencia.
+    take(new RegExp('[,;]?\\s*(?:y\\s+|e\\s+)?\\b(?:que\\s+)?(?:me\\s+)?(?:insist\\w*|insiste\\w*|vuelve a avisar\\w*|vuelve a sonar|sigue avisando\\w*|molest\\w*|jode\\w*)(?:\\s+(?:me|el aviso|la alarma))?\\s+cada\\s+(?:' + IN + ')?' + UNIT + '\\b'), (m) => {
+      const v = val(m); if (!(v >= 0.5 && v <= 1440)) return false; out.insistir = v;
     });
-    take(new RegExp('[,;]?\\s*(?:y\\s+)?\\b(?:que\\s+)?(?:me\\s+)?(?:insist\\w*|insiste\\w*|avis\\w*|recuerd\\w*|record\\w*|suen\\w*|vuelve a avisar\\w*|molest\\w*)(?:\\s+(?:me|el aviso|la alarma))?\\s+cada\\s+' + IN + '\\s*(?:y media\\s*)?(minutos?|mins?|horas?|hrs?|segundos?|segs?|s)?\\b'), (m) => {
-      const v = toMin(m[1], m[2] || (m[1] === 'media' ? 'hora' : 'min'), /y media/.test(m[0]));
-      if (!(v >= 0.5 && v <= 1440)) return false; out.insistir = v;
+    // «repítela cada 30 minutos», «que se repita cada hora»: la actividad vuelve.
+    take(new RegExp('[,;]?\\s*(?:y\\s+)?\\b(?:que\\s+)?(?:se\\s+)?(?:repit\\w*|repet\\w*|hazlo|hacerlo)\\s+cada\\s+(?:' + IN + '\\s*)?(?:y media\\s*)?(minutos?|mins?|horas?|hrs?)(?:\\s+y media)?\\b'), (m) => {
+      const v = val(m); if (!(v >= 1 && v <= 720)) return false; out.cada = Math.round(v);
     });
-    // «tomar agua cada 2 horas»: se repite con ese intervalo durante el día.
+    // «avísame / recuérdame / suena cada N»: insistir solo si dice «hasta que lo haga»; si no, repetir la actividad.
     let everyOnly = 0;
+    take(new RegExp('[,;]?\\s*(?:y\\s+)?\\b(?:que\\s+)?(?:me\\s+)?(?:avis\\w*|recuerd\\w*|record\\w*|suen\\w*)(?:\\s+(?:me|el aviso|la alarma))?\\s+cada\\s+(?:' + IN + ')?' + UNIT + '\\b'), (m) => {
+      const v = val(m); if (!(v >= 0.5 && v <= 1440)) return false;
+      if (nag || v < 1 || v > 720) out.insistir = v; else out.cada = Math.round(v);
+    });
+    // «tomar agua cada 2 horas»: repetir la actividad. Segundos o «hasta que lo haga»: insistir.
     take(new RegExp('[,;]?\\s*\\bcada\\s+(?:' + IN + '\\s*)?(?:y media\\s*)?(minutos?|mins?|horas?|hrs?|segundos?|segs?)(?:\\s+y media)?\\b'), (m) => {
-      const v = toMin(m[1] || 'un', m[2], /y media/.test(m[0])); if (!(v >= 0.5 && v <= 1440)) return false;
-      // 5 minutos o más: se repite cada N minutos (cada vez es un aviso nuevo). Menos: insiste hasta que la marques.
-      if (v >= 5 && v <= 720) out.cada = Math.round(v); else { out.insistir = v; everyOnly = v; }
+      const v = val(m); if (!(v >= 0.5 && v <= 1440)) return false;
+      if (nag || v < 1 || v > 720 || out.cada) { out.insistir = v; everyOnly = out.cada ? 0 : v; } else out.cada = Math.round(v);
     });
 
     // Prioridad.
@@ -322,7 +333,7 @@
       const before = title;
       title = title
         .replace(/^[\s,.;:\-]+|[\s,.;:\-]+$/g, '')
-        .replace(/^(?:que|de|a|para|el|la|y|me|lo|la|en|con)\s+/i, '')
+        .replace(/^(?:que|de|a|para|el|la|y|me|lo|la|en|con|hasta que)\s+/i, '')
         .replace(/^(?:p[oó]n(?:lo|la|le|me)?|agr[eé]ga(?:lo|la|le|me)?|a[nñ]ade(?:lo|la|le)?|cr[eé]a(?:me)?|an[oó]ta(?:lo|la|me)?|recu[eé]rda(?:me)?|av[ií]sa(?:me)?|ins[ií]st(?:e|eme)|programa(?:me)?|hazme|gu[aá]rda(?:lo|la|me)?)\b\s*/i, '')
         .replace(/^(?:una|un)\s+(?:tarea|recordatorio|alarma|pendiente|aviso)\s+(?:llamad[ao]\s+|para\s+|de\s+|que diga\s+)?/i, '')
         .replace(/\s+(?:a|de|el|la|para|y|en|que|con|me)\s*$/i, '');

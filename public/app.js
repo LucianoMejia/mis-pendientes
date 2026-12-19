@@ -665,7 +665,7 @@ function cadaValue() { const v = Number($('tkCada').value); return v > 0 ? v : 0
 function syncRepUI() {
   const rep = $('tkRep').value, cada = cadaValue();
   $('tkCadaDiasF').hidden = rep !== 'dias'; $('tkDiasF').hidden = rep !== 'semanal'; $('tkFranja').hidden = !cada;
-  $('tkCadaNote').textContent = cada ? 'Te aviso ' + cadaLabel(cada) + ' dentro de esa franja' + (rep ? ', ' + (rep === 'dias' ? 'cada ' + ($('tkCadaDias').value || 2) + ' días' : rep === 'semanal' ? 'los días marcados' : REP[rep]) : ', solo ese día') + '. Marcar «hecha» pasa al siguiente turno.' : '';
+  $('tkCadaNote').textContent = cada ? 'Te aviso ' + cadaLabel(cada) + ' dentro de esa franja' + (rep ? ', ' + (rep === 'dias' ? 'cada ' + ($('tkCadaDias').value || 2) + ' días' : rep === 'semanal' ? 'los días marcados' : REP[rep]) : ', solo ese día') + '. Es hacer la actividad otra vez; aparte, «insistir» vuelve a avisarte si no marcas un turno. Marcar «hecha» pasa al siguiente.' : '';
 }
 $('tkCadaDias').addEventListener('input', syncRepUI);
 $('tkCada').addEventListener('change', async () => {
