@@ -41,6 +41,12 @@
       t.prio = mode(src.map((e) => e.prioridad || 0));
       t.ins = mode(src.map((e) => (e.insistir == null ? -1 : e.insistir)));
       const withSteps = src.filter((e) => e.pasos && e.pasos.length); t.pasos = withSteps.length ? withSteps[withSteps.length - 1].pasos : [];
+      // Para movimientos de dinero (Mis cuentas): monto, categoría y tipo habituales.
+      const montos = src.map((e) => e.monto).filter((x) => x > 0);
+      t.monto = montos.length ? median(montos) : 0;
+      t.montos = (() => { const c = new Map(); for (const m of montos) c.set(m, (c.get(m) || 0) + 1); return [...c.entries()].sort((a, b) => b[1] - a[1]).map((x) => x[0]); })();
+      t.cat = mode(src.map((e) => e.categoria || null).filter(Boolean)).v;
+      t.tipoMov = mode(src.map((e) => e.tipoMov || null).filter(Boolean)).v;
       t.hours = src.map((e) => e.h); t.dows = src.map((e) => e.d); t.doms = src.map((e) => e.dm);
       t.meanHour = t.hours.length ? Math.atan2(t.hours.reduce((s, h) => s + Math.sin(h / 24 * 2 * Math.PI), 0), t.hours.reduce((s, h) => s + Math.cos(h / 24 * 2 * Math.PI), 0)) / (2 * Math.PI) * 24 : 12;
       if (t.meanHour < 0) t.meanHour += 24;
