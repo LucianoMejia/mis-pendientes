@@ -3,7 +3,7 @@ name: Probar, publicar y desplegar
 # En cada push a main:
 #   1. corre las pruebas,
 #   2. compila el ejecutable para Linux (amd64 y arm64) y lo publica como Release,
-#   3. si configuraste Pterodactyl, sube el ejecutable nuevo al servidor y lo reinicia.
+#   3. el servidor central «Mis servicios» la baja de la Release y la cambia solo.
 on:
   push:
     branches: [main]
@@ -62,25 +62,5 @@ jobs:
             --title "Mis pendientes ${{ steps.v.outputs.version }}" \
             --notes "Compilado desde ${{ github.sha }}" --target "${{ github.sha }}"
 
-  desplegar:
-    needs: compilar
-    runs-on: ubuntu-latest
-    if: ${{ vars.PTERO_ENABLED == 'true' }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: binarios
-          path: dist
-      - name: Subir a Pterodactyl / Calagopus y reiniciar
-        env:
-          PTERO_URL: ${{ vars.PTERO_URL || secrets.PTERO_URL }}
-          PTERO_API_KEY: ${{ secrets.PTERO_API_KEY }}
-          PTERO_SERVER: ${{ vars.PTERO_SERVER_ID || secrets.PTERO_SERVER_ID }}
-          OWNER: ${{ github.repository_owner }}
-        run: |
-          # GitHub Pages usa la API por un túnel https gratis de Cloudflare que abre el propio servidor.
-          origin="${{ vars.PAGES_ORIGIN }}"; [ -z "$origin" ] && origin="https://${OWNER,,}.github.io"
-          pages="${{ vars.PAGES_URL }}"; [ -z "$pages" ] && pages="$origin/${GITHUB_REPOSITORY#*/}/"
-          export DEPLOY_ENV="$(printf 'ALLOWED_ORIGINS=%s\nPAGES_URL=%s\nTUNNEL=%s' "$origin" "$pages" "${{ vars.TUNNEL || 'quick' }}")"
-          deploy/pterodactyl.sh "dist/mis-pendientes-linux-${{ vars.PTERO_ARCH || 'amd64' }}"
+# Ya no se sube nada al panel: el servidor central «Mis servicios» revisa las Releases cada 2 minutos
+# y cambia esta app en caliente, sin reiniciar las demás (github.com/LucianoMejia/mis-servicios).

@@ -1,6 +1,7 @@
 name: Página en GitHub Pages
 
-# Publica public/ en GitHub Pages apuntando a la API del panel (por el túnel https del servidor).
+# Publica public/ en GitHub Pages apuntando a la API, que corre en el servidor central «Mis servicios»
+# (github.com/LucianoMejia/mis-servicios) en la ruta /pendientes del túnel https.
 # La dirección del túnel cambia cuando el servidor se reinicia: cada 10 minutos se revisa y,
 # si cambió, se vuelve a publicar sola.
 on:
@@ -37,11 +38,12 @@ jobs:
         env:
           PTERO_URL: ${{ vars.PTERO_URL || secrets.PTERO_URL }}
           PTERO_API_KEY: ${{ secrets.PTERO_API_KEY }}
-          PTERO_SERVER: ${{ vars.PTERO_SERVER_ID || secrets.PTERO_SERVER_ID }}
+          # Servidor central «Mis servicios» del panel (corre todas las apps).
+          PTERO_SERVER: ${{ vars.HUB_SERVER_ID || '8ffedf22' }}
           PTERO_WAIT: ${{ github.event_name == 'schedule' && '30' || '240' }}
         run: |
           url="${{ vars.API_URL }}"
-          [ -z "$url" ] && url="$(deploy/tunel-url.sh)"
+          [ -z "$url" ] && { t="$(deploy/tunel-url.sh)"; [ -n "$t" ] && url="$t/pendientes"; }
           if [ -z "$url" ]; then echo "::error::El servidor aún no tiene túnel https (mira la consola del panel)"; exit 1; fi
           echo "url=$url" >> "$GITHUB_OUTPUT"
           owner="${GITHUB_REPOSITORY_OWNER,,}"; repo="${GITHUB_REPOSITORY#*/}"
