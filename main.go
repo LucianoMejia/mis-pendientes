@@ -153,7 +153,7 @@ func main() {
 			extra = " · " + cfg.PublicURL
 		}
 		logf("Versión %s lista en el puerto %s%s", versionLine(), cfg.Port, extra)
-		if cfg.PublicURL == "" && cfg.Tunnel != "quick" {
+		if cfg.PublicURL == "" && cfg.Tunnel != "quick" && !cfg.TrustProxy {
 			logf("Consejo: define PUBLIC_URL con tu dominio https para activar notificaciones e instalación en celular.")
 		}
 		logf("Escribe «ayuda» en esta consola para ver los comandos de administración.")
